@@ -97,6 +97,21 @@ a{color:#0f6d68}
 .fabrow input.pc{width:74px;padding:10px 12px;border-radius:12px;border:1px solid #ddd7cc;background:#fff;font:inherit;font-size:14px;text-align:center;color:#16242c}
 .fabrow .pcw{font-size:13px;color:#6f7d85}
 .fabrow .x{border:0;background:#fdeceb;color:#a5271f;border-radius:10px;width:34px;height:34px;font-size:15px;cursor:pointer}
+.cw{width:12px;height:12px;border-radius:50%;border:1px solid #cfc8bb;display:inline-block;vertical-align:-1px;margin-inline-end:5px}
+.pv-hero{text-align:center}
+.pv-price{font-size:25px;font-weight:800;color:#0f4c5c;margin:8px 0 10px}
+.pv-price small{font-size:13px;font-weight:600;color:#7d8b93}
+.pv-tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.pv-block{padding:13px 0;border-top:1px solid #f0ebe1}
+.pv-block:first-child{border-top:0;padding-top:2px}
+.pv-lab{font-size:12.5px;color:#7d8b93;margin-bottom:9px;display:flex;align-items:center;gap:8px}
+.pv-txt{font-size:14px;line-height:1.85;color:#26343c}
+.pv-kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #f0ebe1;font-size:14px}
+.pv-kv .k{color:#7d8b93;font-size:12.5px;flex:0 0 auto}
+.cgv{display:flex;flex-wrap:wrap;gap:8px}
+.cv{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2ddd3;background:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;color:#26343c}
+.cv .cw{margin-inline-end:0}
+.trbtn{border:1px solid #cfe0dd;background:#eaf4f2;color:#0f4c4a;border-radius:999px;padding:3px 10px;font:inherit;font-size:11.5px;cursor:pointer}
 .remember{display:flex;align-items:center;gap:9px;font-size:13px;color:#16242c;margin:0 0 12px;padding:10px 12px;border:1px solid #ddd7cc;border-radius:12px;background:#fff;cursor:pointer}
 .remember input{width:18px;height:18px;margin:0;accent-color:#0f6d68;flex:0 0 auto}
 .err{background:#fdeceb;border:1px solid #f6cfcb;color:#a5271f;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
@@ -159,7 +174,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:''}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
 
@@ -468,19 +483,34 @@ function imgBox(which,label,defW){
 function splitList(v){return String(v||'').split(/[،,]/).map(x=>x.trim()).filter(Boolean);}
 function joinList(a){return a.join('، ');}
 const COLOUR_PAL=[
- ['أسود','blk','#111111'],['أبيض','wht','#ffffff'],['رمادي','gry','#808080'],['رمادي فاتح','','#c9ccd1'],['رمادي غامق','','#4a4f55'],
- ['كحلي','navy','#1b2a4a'],['أزرق','blue','#1f6fd0'],['أزرق فاتح','sky','#7fc4f0'],['أزرق غامق','','#123a6b'],['تركواز','teal','#17b3ac'],
- ['أخضر','grn','#2e8b3d'],['أخضر زيتي','olive','#6b7f3a'],['أخضر فاتح','','#8fd694'],['أخضر غامق','','#1c5c2a'],
- ['أحمر','red','#d3222a'],['أحمر غامق','maroon','#7b1e1e'],['وردي','pnk','#f2a0b5'],['بمبي','','#ff7f9e'],['بنفسجي','prp','#6a3fa0'],['ليلكي','lav','#b39ddb'],
- ['أصفر','ylw','#f2d022'],['برتقالي','org','#f07818'],['بيج','bej','#d9c7a7'],['بني','brn','#6b4a2b'],['كاكي','khaki','#a89b6b'],
- ['ذهبي','gld','#c9a227'],['فضي','slv','#c0c0c0'],['كريمي','crm','#f5e9d0']
+ ['Black','بلاك','#111111',['blk']],['True Black','ترو بلاك','#0b0b0b',['true black']],['White','وايت','#ffffff',['wht']],
+ ['Navy','نيفي','#1b2a4a',['navy','navy blue']],['True Navy','ترو نيفي','#14243d',['true navy']],['Heather Navy','هيذر نيفي','#3a4a63',['heather navy']],
+ ['Royal Blue','رويال بلو','#1f4fd0',['royal blue']],['Sky Blue','سكاي بلو','#7fc4f0',['sky blue']],['Baby Blue','بيبي بلو','#a8d8ea',['baby blue']],
+ ['Ceil Blue','سيل بلو','#4a90d9',['ceilblue','ceil blue','ceil blu','cellblue','cell blue']],['Heather Ceil Blue','هيذر سيل بلو','#7fa8cc',['heather ceil blue']],
+ ['Blue Ice','بلو آيس','#cfe6f2',['blue ice']],['Teal','تيل','#17b3ac',[]],['Heather Teal','هيذر تيل','#5aa9a4',['heather teal']],['Turquoise','تركواز','#2ec4c9',[]],
+ ['Mint','منت','#a8e0c8',[]],['Green','جرين','#2e8b3d',[]],['Hunter Green','هانتر جرين','#1c4a2e',['hunter green']],['Forest Green','فورست جرين','#1f4d2b',['forest green']],
+ ['Olive','أوليف','#6b7f3a',[]],['Dark Olive','دارك أوليف','#4a5a26',['dark olive']],['Light Olive','لايت أوليف','#a3b06a',['light olive']],
+ ['Heather Olive','هيذر أوليف','#8a9468',['heather olive']],['Spring Leaf','سبرينج ليف','#7fb04a',['spring leave','spring leaf']],['Moss','موس','#6b7a4a',[]],
+ ['Wine','واين','#6b1f33',[]],['Rose Wine','روز واين','#b25a6a',['rose wine']],['Heather Wine','هيذر واين','#8a5a66',['heather wine']],
+ ['Burgundy','برجندي','#7b1e1e',['burgandy']],['Red','ريد','#d3222a',[]],['Red Ocher','ريد أوكر','#a8461f',['red ocher']],['Rose','روز','#e08a9a',[]],
+ ['Pink','بينك','#f2a0b5',[]],['Fuschia','فوشيا','#c9368f',['fuchsia']],['Melon','ميلون','#f79a7a',[]],['Heather Melon','هيذر ميلون','#e08a72',['heather melon']],
+ ['Grape','جريب','#5b3a7e',[]],['Heather Grape','هيذر جريب','#7a5f96',['heather grape']],['Eggplant','إج بلانت','#3f2a44',['eggplant']],['Levander','لافندر','#b9a7d6',['lavender']],
+ ['Yellow','يلو','#f2d022',[]],['Brown','براون','#6b4a2b',[]],['Coffee','كوفي','#5a3d2b',[]],['Cinnamon','سينامون','#a4613a',['cinnammon']],
+ ['Galaxy','جالاكسي','#2b2f4a',[]],['Charcoal','تشاركول','#3a3d40',['charchol']],['Steal Gray','ستيل جراير','#8a8d90',['steel gray']],
+ ['Gray','جراير','#808080',['grey']],['Heather Grey','هيذر جراير','#9a9a98',['heather gray']],['Silver','سيلفر','#c0c0c0',[]],
+ ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean','كاريبيان','#1f9e8f',['carebbian']],['CRB','سي آر بي','#2f8f83',[]],['CHC','سي إتش سي','#4a4f55',[]],
+ ['Simon','سايمون','#7d8b93',[]]
 ];
 const SIZE_PAL=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].concat(Array.from({length:13},(_,i)=>String(36+i)));
 const STD_LIST={colours:[],sizes:[]};
 function listChips(fid){
   const cur=splitList(S.draft?S.draft.v[fid]:'');
   if(!cur.length) return '<div class="pickchips"><span class="mini">لسه مختارتش حاجة</span></div>';
-  return '<div class="pickchips">'+cur.map(x=>'<button type="button" class="pchip" data-a="unpick" data-f="'+esc(fid)+'" data-v="'+esc(x)+'">'+esc(x)+' ✕</button>').join('')+'</div>';
+  return '<div class="pickchips">'+cur.map(x=>{
+    const c=fid==='colours'?colourMatch(x):null;
+    return '<button type="button" class="pchip" data-a="unpick" data-f="'+esc(fid)+'" data-v="'+esc(x)+'">'+
+      (c?'<i class="cw" style="background:'+c[2]+'"></i>':'')+esc(c?c[0]:x)+' ✕</button>';
+  }).join('')+'</div>';
 }
 function addListVal(fid,v){
   const x=String(v||'').trim(); if(!x||!S.draft) return;
@@ -493,22 +523,40 @@ function delListVal(fid,v){
   const cur=splitList(S.draft.v[fid]).filter(c=>norm(c)!==norm(v));
   S.draft.v[fid]=joinList(cur); S.dirty[fid]=true; scheduleSave(); render();
 }
+function colourMatch(v){
+  const t=norm(v); if(!t) return null;
+  for(let i=0;i<COLOUR_PAL.length;i++){
+    const c=COLOUR_PAL[i];
+    if(norm(c[0])===t) return c;
+    const al=c[3]||[];
+    for(let k=0;k<al.length;k++) if(norm(al[k])===t) return c;
+  }
+  return null;
+}
+function colourName(v){const c=colourMatch(v);return c?(S.trCol?c[1]:c[0]):v;}
+function colourHex(v){const c=colourMatch(v);return c?c[2]:'#cfc8bb';}
 function paletteFor(fid){
-  if(fid==='colours') return COLOUR_PAL.map(c=>({v:c[1]||c[0],label:c[0],code:c[1],hex:c[2]}));
-  if(fid==='sizes') return SIZE_PAL.map(x=>({v:x,label:x,code:'',hex:''}));
+  if(fid==='colours') return COLOUR_PAL.map(c=>({v:c[0],label:c[0],ar:c[1],code:'',hex:c[2],alts:c[3]||[]}));
+  if(fid==='sizes') return SIZE_PAL.map(x=>({v:x,label:x,ar:'',code:'',hex:'',alts:[]}));
   return [];
 }
 function listItems(fid,q){
   const cur=splitList(S.draft?S.draft.v[fid]:'').map(norm);
   const seen={};
   const out=[];
-  const push=(v,label,code,hex)=>{const k=norm(v);if(!v||cur.indexOf(k)>=0||seen[k])return;seen[k]=1;out.push({v:v,label:label||v,code:code||'',hex:hex||''});};
-  paletteFor(fid).forEach(p=>push(p.v,p.label,p.code,p.hex));
-  (STD_LIST[fid]||[]).forEach(x=>push(x,x,'',''));
-  (S.products||[]).forEach(p=>splitList(val(p,fid)).forEach(x=>push(x,x,'','')));
+  const push=(v,label,code,hex,ar,alts)=>{
+    if(!v) return;
+    const keys=[norm(v),norm(label)].concat((alts||[]).map(norm));
+    for(let i=0;i<keys.length;i++) if(cur.indexOf(keys[i])>=0) return;
+    const k=norm(v); if(seen[k]) return; seen[k]=1;
+    out.push({v:v,label:label||v,ar:ar||'',code:code||'',hex:hex||''});
+  };
+  paletteFor(fid).forEach(p=>push(p.v,p.label,p.code,p.hex,p.ar,p.alts));
+  (STD_LIST[fid]||[]).forEach(x=>push(x,x,'','','',[]));
+  (S.products||[]).forEach(p=>splitList(val(p,fid)).forEach(x=>push(x,x,'','','',[])));
   const t=norm(q).trim();
-  const hits=t?out.filter(o=>norm(o.label).indexOf(t)>=0||norm(o.v).indexOf(t)>=0||norm(o.code).indexOf(t)>=0):out;
-  return hits.slice(0,48);
+  const hits=t?out.filter(o=>norm(o.label).indexOf(t)>=0||norm(o.v).indexOf(t)>=0||norm(o.code).indexOf(t)>=0||norm(o.ar).indexOf(t)>=0):out;
+  return hits.slice(0,60);
 }
 function knownValue(fid,txt){
   const t=norm(txt).trim(); if(!t) return false;
@@ -518,7 +566,7 @@ function listSugg(fid,q){
   const hits=listItems(fid,q);
   if(!hits.length) return '';
   return hits.map(o=>'<button type="button" class="sugg" data-a="pick" data-f="'+esc(fid)+'" data-v="'+esc(o.v)+'">'+
-    (o.hex?'<span class="sw" style="background:'+o.hex+'"></span>':'')+esc(o.label)+(o.code?' <b dir="ltr">'+esc(o.code)+'</b>':'')+'</button>').join('');
+    (o.hex?'<span class="sw" style="background:'+o.hex+'"></span>':'')+esc(o.label)+'</button>').join('');
 }
 function parseFab(v){
   return String(v||'').split(/[—–]|،|,/).map(part=>{
@@ -579,7 +627,7 @@ function viewProduct(){
   let h='<div class="bar"><div class="top">'+
     '<button class="btn ghost sm" data-a="back">→</button>'+
     '<div style="flex:1"><h1>'+esc(name)+'</h1><div class="sub">'+(S.editing?'بتعدّل دلوقتي':'عرض')+'</div></div>'+
-    (S.editing?'<button class="btn sm" data-a="save">حفظ</button>':'<button class="btn sm" data-a="edit">تعديل</button>')+
+    (S.editing?'<button class="btn sm" data-a="save">حفظ</button>':'')+
     '</div></div>';
 
   h+='<div class="wrap">';
@@ -598,15 +646,40 @@ function viewProduct(){
       '<button class="btn danger sm" data-a="del" style="margin-inline-start:auto">امسح الصنف</button></div>'+
     '</div>';
   } else {
-    const rows=(S.schema||[]).filter(f=>!['nameAr','nameEn'].includes(f.id)).map(f=>{
+    let hero='<div class="card pad pv-hero">';
+    if(d.v.nameEn) hero+='<div class="en">'+esc(d.v.nameEn)+'</div>';
+    if(d.v.price) hero+='<div class="pv-price">'+esc(d.v.price)+' <small>جنيه</small></div>';
+    const tags=[];
+    if(d.v.brand) tags.push(d.v.brand);
+    if(d.v.gender) tags.push(d.v.gender);
+    if(d.v.pocket) tags.push(d.v.pocket);
+    if(tags.length) hero+='<div class="pv-tags">'+tags.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div>';
+    hero+='</div>';
+    let body='';
+    (S.schema||[]).forEach(f=>{
+      if(['nameAr','nameEn','brand','price','gender','pocket'].indexOf(f.id)>=0) return;
       const v=d.v[f.id]||'';
-      if(!v) return '';
-      if(f.type==='list') return '<div class="kv"><div class="k">'+esc(f.label)+'</div><div class="v"><div class="chipsview">'+v.split('،').map(x=>'<span class="tag">'+esc(x.trim())+'</span>').join('')+'</div></div></div>';
-      return '<div class="kv"><div class="k">'+esc(f.label)+'</div><div class="v">'+esc(v)+'</div></div>';
-    }).join('');
-    h+='<div class="card pad">'+
-      (d.v.nameEn?'<div class="en" style="margin-bottom:10px">'+esc(d.v.nameEn)+'</div>':'')+
-      (rows||'<div class="mini">مفيش بيانات لسه. اضغط تعديل.</div>')+'</div>';
+      if(!v) return;
+      if(f.id==='colours'){
+        body+='<div class="pv-block"><div class="pv-lab">'+esc(f.label)+
+          ' <button type="button" class="trbtn" data-a="trcol">'+(S.trCol?'English':'ترجمة')+'</button></div><div class="cgv">'+
+          splitList(v).map(x=>'<span class="cv"><i class="cw" style="background:'+colourHex(x)+'"></i>'+esc(colourName(x))+'</span>').join('')+
+          '</div></div>';
+        return;
+      }
+      if(f.type==='list'){
+        body+='<div class="pv-block"><div class="pv-lab">'+esc(f.label)+'</div><div class="chipsview">'+
+          splitList(v).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div></div>';
+        return;
+      }
+      if(f.type==='long'||String(v).length>70){
+        body+='<div class="pv-block"><div class="pv-lab">'+esc(f.label)+'</div><div class="pv-txt">'+esc(v).replace(/\n/g,'<br>')+'</div></div>';
+        return;
+      }
+      body+='<div class="pv-kv"><span class="k">'+esc(f.label)+'</span><span class="v">'+esc(v)+'</span></div>';
+    });
+    h+=hero+(body?'<div class="card pad">'+body+'</div>':'<div class="card pad"><div class="mini">مفيش بيانات لسه.</div></div>');
+    h+='<div style="margin-top:14px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
   h+='</div>';
   return h;
@@ -815,6 +888,7 @@ document.addEventListener('click',async ev=>{
     S.inviteCode='';location.hash='#/invite/'+v;
   }
   else if(a==='doinvite'){await doInvite();}
+  else if(a==='trcol'){S.trCol=!S.trCol;render();}
   else if(a==='pick'){addListVal(t.dataset.f,t.dataset.v);}
   else if(a==='unpick'){delListVal(t.dataset.f,t.dataset.v);}
   else if(a==='fabadd'){
