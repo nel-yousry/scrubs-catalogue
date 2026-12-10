@@ -499,7 +499,7 @@ const COLOUR_PAL=[
  ['Galaxy','جالاكسي','#2b2f4a',[]],['Charcoal','تشاركول','#3a3d40',['charchol']],['Steal Gray','ستيل جراير','#8a8d90',['steel gray']],
  ['Gray','جراير','#808080',['grey']],['Heather Grey','هيذر جراير','#9a9a98',['heather gray']],['Silver','سيلفر','#c0c0c0',[]],
  ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean','كاريبيان','#1f9e8f',['carebbian']],['CRB','سي آر بي','#2f8f83',[]],['CHC','سي إتش سي','#4a4f55',[]],
- ['Simon','سايمون','#7d8b93',[]]
+ ['Simon','سايمون','',[]]
 ];
 const SIZE_PAL=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].concat(Array.from({length:13},(_,i)=>String(36+i)));
 const STD_LIST={colours:[],sizes:[]};
@@ -509,7 +509,7 @@ function listChips(fid){
   return '<div class="pickchips">'+cur.map(x=>{
     const c=fid==='colours'?colourMatch(x):null;
     return '<button type="button" class="pchip" data-a="unpick" data-f="'+esc(fid)+'" data-v="'+esc(x)+'">'+
-      (c?'<i class="cw" style="background:'+c[2]+'"></i>':'')+esc(c?c[0]:x)+' ✕</button>';
+      (c&&c[2]?'<i class="cw" style="background:'+c[2]+'"></i>':'')+esc(c?c[0]:x)+' ✕</button>';
   }).join('')+'</div>';
 }
 function addListVal(fid,v){
@@ -534,7 +534,7 @@ function colourMatch(v){
   return null;
 }
 function colourName(v){const c=colourMatch(v);return c?(S.trCol?c[1]:c[0]):v;}
-function colourHex(v){const c=colourMatch(v);return c?c[2]:'#cfc8bb';}
+function colourHex(v){const c=colourMatch(v);return c?(c[2]||''):'';}
 function paletteFor(fid){
   if(fid==='colours') return COLOUR_PAL.map(c=>({v:c[0],label:c[0],ar:c[1],code:'',hex:c[2],alts:c[3]||[]}));
   if(fid==='sizes') return SIZE_PAL.map(x=>({v:x,label:x,ar:'',code:'',hex:'',alts:[]}));
@@ -663,7 +663,7 @@ function viewProduct(){
       if(f.id==='colours'){
         body+='<div class="pv-block"><div class="pv-lab">'+esc(f.label)+
           ' <button type="button" class="trbtn" data-a="trcol">'+(S.trCol?'English':'ترجمة')+'</button></div><div class="cgv">'+
-          splitList(v).map(x=>'<span class="cv"><i class="cw" style="background:'+colourHex(x)+'"></i>'+esc(colourName(x))+'</span>').join('')+
+          splitList(v).map(x=>'<span class="cv">'+(colourHex(x)?'<i class="cw" style="background:'+colourHex(x)+'"></i>':'')+esc(colourName(x))+'</span>').join('')+
           '</div></div>';
         return;
       }
