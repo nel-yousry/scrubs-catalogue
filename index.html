@@ -393,7 +393,7 @@ function viewList(){
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
-    '<button class="btn sm" data-a="new">+ صنف</button></div>'+
+    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+'</div>'+
     '<div class="search"><input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'"><span class="ic">🔍</span></div>'+
     '<div class="chips">'+
       '<button class="chip '+(S.filter.brand?'':'on')+'" data-a="fbrand" data-v="">كل الماركات</button>'+
@@ -409,7 +409,7 @@ function viewList(){
     h+='<div class="wrap"><div class="empty"><div class="big">🧺</div>'+
       (S.products.length?'مفيش نتايج للفلتر ده.':'الكتالوج فاضي لسه.')+
       '<div style="height:14px"></div>'+
-      (S.products.length?'<button class="btn ghost" data-a="clearfilter">امسح الفلتر</button>':'<button class="btn" data-a="import">استورد ملف المنتجات</button>')+
+      (S.products.length?'<button class="btn ghost" data-a="clearfilter">امسح الفلتر</button>':(canEdit()?'<button class="btn" data-a="import">استورد ملف المنتجات</button>':''))+
       '</div></div>';
     return h;
   }
