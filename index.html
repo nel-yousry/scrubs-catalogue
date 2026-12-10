@@ -85,6 +85,18 @@ a{color:#0f6d68}
 .muser{font-weight:700;font-size:14px}
 .mact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .mact select{padding:7px 9px;border-radius:10px;border:1px solid #ddd7cc;background:#fff;font:inherit;font-size:12.5px;color:#16242c}
+.pickwrap{margin-top:2px}
+.pickchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.pchip{border:1px solid #cfe0dd;background:#eaf4f2;color:#0f4c4a;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.suggbox{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sugg .sw{width:14px;height:14px;border-radius:50%;border:1px solid #cfc8bb;display:inline-block;vertical-align:-2px;margin-inline-end:5px}
+.sugg b{font-weight:600;color:#0f4c4a;font-size:11.5px}
+.sugg{border:1px dashed #cfc8bb;background:#fff;color:#3a4a52;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.fabrow{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.fabrow input.nm{flex:1;padding:10px 12px;border-radius:12px;border:1px solid #ddd7cc;background:#fff;font:inherit;font-size:14px;color:#16242c}
+.fabrow input.pc{width:74px;padding:10px 12px;border-radius:12px;border:1px solid #ddd7cc;background:#fff;font:inherit;font-size:14px;text-align:center;color:#16242c}
+.fabrow .pcw{font-size:13px;color:#6f7d85}
+.fabrow .x{border:0;background:#fdeceb;color:#a5271f;border-radius:10px;width:34px;height:34px;font-size:15px;cursor:pointer}
 .remember{display:flex;align-items:center;gap:9px;font-size:13px;color:#16242c;margin:0 0 12px;padding:10px 12px;border:1px solid #ddd7cc;border-radius:12px;background:#fff;cursor:pointer}
 .remember input{width:18px;height:18px;margin:0;accent-color:#0f6d68;flex:0 0 auto}
 .err{background:#fdeceb;border:1px solid #f6cfcb;color:#a5271f;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
@@ -147,7 +159,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:''}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
 
@@ -453,7 +465,94 @@ function imgBox(which,label,defW){
   '</div>';
 }
 
+function splitList(v){return String(v||'').split(/[،,]/).map(x=>x.trim()).filter(Boolean);}
+function joinList(a){return a.join('، ');}
+const COLOUR_PAL=[
+ ['أسود','blk','#111111'],['أبيض','wht','#ffffff'],['رمادي','gry','#808080'],['رمادي فاتح','','#c9ccd1'],['رمادي غامق','','#4a4f55'],
+ ['كحلي','navy','#1b2a4a'],['أزرق','blue','#1f6fd0'],['أزرق فاتح','sky','#7fc4f0'],['أزرق غامق','','#123a6b'],['تركواز','teal','#17b3ac'],
+ ['أخضر','grn','#2e8b3d'],['أخضر زيتي','olive','#6b7f3a'],['أخضر فاتح','','#8fd694'],['أخضر غامق','','#1c5c2a'],
+ ['أحمر','red','#d3222a'],['أحمر غامق','maroon','#7b1e1e'],['وردي','pnk','#f2a0b5'],['بمبي','','#ff7f9e'],['بنفسجي','prp','#6a3fa0'],['ليلكي','lav','#b39ddb'],
+ ['أصفر','ylw','#f2d022'],['برتقالي','org','#f07818'],['بيج','bej','#d9c7a7'],['بني','brn','#6b4a2b'],['كاكي','khaki','#a89b6b'],
+ ['ذهبي','gld','#c9a227'],['فضي','slv','#c0c0c0'],['كريمي','crm','#f5e9d0']
+];
+const SIZE_PAL=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].concat(Array.from({length:13},(_,i)=>String(36+i)));
+const STD_LIST={colours:[],sizes:[]};
+function listChips(fid){
+  const cur=splitList(S.draft?S.draft.v[fid]:'');
+  if(!cur.length) return '<div class="pickchips"><span class="mini">لسه مختارتش حاجة</span></div>';
+  return '<div class="pickchips">'+cur.map(x=>'<button type="button" class="pchip" data-a="unpick" data-f="'+esc(fid)+'" data-v="'+esc(x)+'">'+esc(x)+' ✕</button>').join('')+'</div>';
+}
+function addListVal(fid,v){
+  const x=String(v||'').trim(); if(!x||!S.draft) return;
+  const cur=splitList(S.draft.v[fid]);
+  if(!cur.some(c=>norm(c)===norm(x))) cur.push(x);
+  S.draft.v[fid]=joinList(cur); S.dirty[fid]=true; scheduleSave(); render();
+}
+function delListVal(fid,v){
+  if(!S.draft) return;
+  const cur=splitList(S.draft.v[fid]).filter(c=>norm(c)!==norm(v));
+  S.draft.v[fid]=joinList(cur); S.dirty[fid]=true; scheduleSave(); render();
+}
+function paletteFor(fid){
+  if(fid==='colours') return COLOUR_PAL.map(c=>({v:c[1]||c[0],label:c[0],code:c[1],hex:c[2]}));
+  if(fid==='sizes') return SIZE_PAL.map(x=>({v:x,label:x,code:'',hex:''}));
+  return [];
+}
+function listItems(fid,q){
+  const cur=splitList(S.draft?S.draft.v[fid]:'').map(norm);
+  const seen={};
+  const out=[];
+  const push=(v,label,code,hex)=>{const k=norm(v);if(!v||cur.indexOf(k)>=0||seen[k])return;seen[k]=1;out.push({v:v,label:label||v,code:code||'',hex:hex||''});};
+  paletteFor(fid).forEach(p=>push(p.v,p.label,p.code,p.hex));
+  (STD_LIST[fid]||[]).forEach(x=>push(x,x,'',''));
+  (S.products||[]).forEach(p=>splitList(val(p,fid)).forEach(x=>push(x,x,'','')));
+  const t=norm(q).trim();
+  const hits=t?out.filter(o=>norm(o.label).indexOf(t)>=0||norm(o.v).indexOf(t)>=0||norm(o.code).indexOf(t)>=0):out;
+  return hits.slice(0,48);
+}
+function knownValue(fid,txt){
+  const t=norm(txt).trim(); if(!t) return false;
+  return listItems(fid,'').some(o=>norm(o.v)===t||norm(o.label)===t||norm(o.code)===t)||splitList(S.draft?S.draft.v[fid]:'').some(x=>norm(x)===t);
+}
+function listSugg(fid,q){
+  const hits=listItems(fid,q);
+  if(!hits.length) return '';
+  return hits.map(o=>'<button type="button" class="sugg" data-a="pick" data-f="'+esc(fid)+'" data-v="'+esc(o.v)+'">'+
+    (o.hex?'<span class="sw" style="background:'+o.hex+'"></span>':'')+esc(o.label)+(o.code?' <b dir="ltr">'+esc(o.code)+'</b>':'')+'</button>').join('');
+}
+function parseFab(v){
+  return String(v||'').split(/[—–]|،|,/).map(part=>{
+    const m=/(\d+(?:\.\d+)?)/.exec(part);
+    const pct=m?m[1]:'';
+    const name=part.replace(/(\d+(?:\.\d+)?)/g,'').replace(/%/g,'').trim();
+    return {name:name,pct:pct};
+  }).filter(r=>r.name||r.pct);
+}
+function composeFab(rows){
+  return (rows||[]).filter(r=>r.name||r.pct).map(r=>{
+    const p=r.pct?String(r.pct).replace('%','')+'% ':'';
+    return (p+r.name).trim();
+  }).filter(Boolean).join(' — ');
+}
+function fabEditor(){
+  if(!S.fab) S.fab=parseFab(S.draft?S.draft.v.fabric:'');
+  const rows=S.fab;
+  return '<div class="fabrows">'+
+    (rows.length?rows.map((r,i)=>'<div class="fabrow">'+
+      '<input class="nm" data-fab="name" data-i="'+i+'" dir="auto" value="'+esc(r.name)+'" placeholder="اسم الخامة (بوليستر)">'+
+      '<input class="pc" data-fab="pct" data-i="'+i+'" inputmode="numeric" value="'+esc(r.pct)+'" placeholder="73">'+
+      '<span class="pcw">%</span>'+
+      '<button type="button" class="x" data-a="fabdel" data-i="'+i+'">✕</button></div>').join(''):
+      '<div class="mini">مفيش خامات لسه. اضغط "خامة جديدة".</div>')+
+    '</div><button type="button" class="btn ghost sm" data-a="fabadd">+ خامة جديدة</button>'+
+    (S.draft&&S.draft.v.fabric?'<div class="hint" id="fabhint">بتظهر في الكارت كده: '+esc(S.draft.v.fabric)+'</div>':'');
+}
+
 function fieldInput(f,v){
+  if(f.id==='fabric') return fabEditor();
+  if(f.type==='list') return '<div class="pickwrap">'+listChips(f.id)+
+    '<input data-add="'+esc(f.id)+'" dir="auto" value="" autocomplete="off" placeholder="اكتب أو اختار من اللستة تحت">'+
+    '<div class="suggbox" data-suggbox="'+esc(f.id)+'">'+listSugg(f.id,'')+'</div></div>';
   const id=esc(f.id), vv=esc(v);
   if(f.type==='long') return '<textarea data-in="f:'+id+'" dir="auto" rows="5" placeholder="اكتب هنا…">'+vv+'</textarea>';
   if(f.type==='choice'){
@@ -474,6 +573,7 @@ function viewProduct(){
   if(!S.draft||S.draft.id!==p.id){
     S.draft={id:p.id,v:{...(p.v||{})},big:{...(p.big||{})},small:{...(p.small||{})},order:p.order||0};
     S.dirty={};
+    S.fab=parseFab(S.draft.v.fabric);
   }
   const d=S.draft, name=d.v.nameAr||d.v.nameEn||'صنف بدون اسم';
   let h='<div class="bar"><div class="top">'+
@@ -715,6 +815,19 @@ document.addEventListener('click',async ev=>{
     S.inviteCode='';location.hash='#/invite/'+v;
   }
   else if(a==='doinvite'){await doInvite();}
+  else if(a==='pick'){addListVal(t.dataset.f,t.dataset.v);}
+  else if(a==='unpick'){delListVal(t.dataset.f,t.dataset.v);}
+  else if(a==='fabadd'){
+    if(!S.fab) S.fab=parseFab(S.draft?S.draft.v.fabric:'');
+    S.fab.push({name:'',pct:''});
+    render();
+  }
+  else if(a==='fabdel'){
+    if(!S.fab) S.fab=parseFab(S.draft?S.draft.v.fabric:'');
+    S.fab.splice(+t.dataset.i,1);
+    if(S.draft){S.draft.v.fabric=composeFab(S.fab);S.dirty.fabric=true;scheduleSave();}
+    render();
+  }
   else if(a==='chpass'){
     const cur=(document.getElementById('curpass')||{}).value||'';
     const np=(document.getElementById('newpass')||{}).value||'';
@@ -902,6 +1015,21 @@ document.addEventListener('input',ev=>{
     searchT=setTimeout(()=>{render();const n=document.getElementById('q');if(n){n.focus();try{n.setSelectionRange(v.length,v.length);}catch(e){}}},170);
     return;
   }
+  if(el.dataset&&el.dataset.add){
+    const fid=el.dataset.add;
+    const sb=document.querySelector('[data-suggbox="'+fid+'"]');
+    if(sb) sb.innerHTML=listSugg(fid,el.value);
+    return;
+  }
+  if(el.dataset&&el.dataset.fab){
+    if(!S.fab) S.fab=parseFab(S.draft?S.draft.v.fabric:'');
+    const i=+el.dataset.i; if(!S.fab[i]) return;
+    if(el.dataset.fab==='pct') S.fab[i].pct=el.value.replace(/[^0-9.]/g,'');
+    else S.fab[i].name=el.value;
+    if(S.draft){S.draft.v.fabric=composeFab(S.fab);S.dirty.fabric=true;scheduleSave();
+      const fh=document.getElementById('fabhint'); if(fh) fh.textContent='بتظهر في الكارت كده: '+S.draft.v.fabric;}
+    return;
+  }
   if(el.dataset&&el.dataset.in){
     const m=/^f:(.+)$/.exec(el.dataset.in);
     if(m&&S.draft){S.draft.v[m[1]]=el.value;S.dirty[m[1]]=true;scheduleSave();}
@@ -920,6 +1048,14 @@ document.addEventListener('input',ev=>{
     else if(k==='options') f.options=el.value.split('،').map(s=>s.trim()).filter(Boolean);
     else f[k]=el.value;
     saveSchema(); return;
+  }
+});
+document.addEventListener('keydown',ev=>{
+  const el=ev.target;
+  if(el&&el.dataset&&el.dataset.add){
+    const fid=el.dataset.add;
+    if(ev.key==='Enter'||ev.key===','||ev.key==='،'){ev.preventDefault();addListVal(fid,el.value);return;}
+    if(ev.key===' '&&knownValue(fid,el.value)){ev.preventDefault();addListVal(fid,el.value);return;}
   }
 });
 document.addEventListener('change',ev=>{
