@@ -241,6 +241,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .pcard img.small{flex:0 0 auto;max-height:120px;object-fit:contain;border-radius:8px}
 .pcard .body{flex:1 1 auto}
 .pcard .imgs .ph{height:100%}
+.pcard .ph.big{flex:1 1 100%;width:100%;font-size:34px;letter-spacing:1px}
 .cropper{position:fixed;inset:0;z-index:95;background:#0a0b0c;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
 .cropper[hidden]{display:none}
 .cstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;padding:26px}
@@ -255,6 +256,14 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .chint{color:#9aa0a6;font-size:11.5px;line-height:1.5;text-align:center;padding:10px 6px 4px}
 .cbar{display:flex;gap:8px}
 .cbar .btn{flex:1}
+.pcard .imgs .inner{position:relative}
+.lgobadge{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1/1;background:#fff;border-radius:12px;box-shadow:0 5px 16px rgba(0,0,0,.22);object-fit:contain;padding:4px;box-sizing:border-box;z-index:2;max-height:none}
+.pcard .lgobadge{object-fit:contain}
+.pvimg{position:relative;display:block;margin:0 auto}
+.pvimg .pvbig{display:block;width:100%;border-radius:14px}
+.editbadge,.imgbox img.editbadge,.pcard img.editbadge{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.lgobadge.dragging{box-shadow:0 10px 24px rgba(0,0,0,.32);transform:translate(-50%,-50%) scale(1.06)}
+.imgbox.clean{overflow:visible}
 </style>
 <script type="importmap">
 {"imports":{
@@ -579,7 +588,7 @@ function viewList(){
     return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
       '<div class="imgs"><div class="inner">'+
         (big?'<img class="big" src="'+big+'" style="width:'+(p.big.w||100)+'%" alt="">':'<div class="ph big">'+(esc(name.trim().charAt(0))||'؟')+'</div>')+
-        (small?'<img class="small" src="'+small+'" style="width:'+(p.small.w||50)+'%" alt="">':'')+
+        (small?'<img class="lgobadge" style="width:'+logoW(p)+'%;left:'+logoPct(p).x+'%;top:'+logoPct(p).y+'%" src="'+small+'" alt="">':'')+
       '</div></div>'+
       '<div class="body"><h3>'+esc(name)+'</h3>'+
       (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
@@ -602,17 +611,52 @@ function currentProduct(){return S.products.find(p=>p.id===S.route.id);}
 
 const ICO_REFRESH='<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
 const ICO_CAM='<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+function logoPct(d){
+  const p=d&&d.small&&d.small.pos;
+  let x=88,y=88;
+  if(p&&typeof p==='object'){ if(isFinite(+p.x)) x=+p.x; if(isFinite(+p.y)) y=+p.y; }
+  else if(typeof p==='string'){ const m={br:[88,88],bl:[12,88],tr:[88,12],tl:[12,12]}; if(m[p]){x=m[p][0];y=m[p][1];} }
+  return {x:Math.max(10,Math.min(90,x)), y:Math.max(8,Math.min(92,y))};
+}
+function logoW(d){const v=+(d&&d.small&&d.small.w); return Math.max(14,Math.min(34,isFinite(v)&&v>0?v:20));}
+function logoImg(d,cls){
+  const s=d.small||{};
+  if(!s.u) return '';
+  const p=logoPct(d);
+  const ex=cls&&cls.indexOf('editbadge')>=0?';touch-action:none;cursor:grab':'';
+  return '<img class="lgobadge '+cls+'" style="width:'+logoW(d)+'%;left:'+p.x+'%;top:'+p.y+'%'+ex+'" src="'+s.u+'" alt="لوجو">';
+}
 function imgBox(which,label,defW){
   const d=S.draft, im=d[which]||{};
   const w=im.w||defW;
-  return '<div class="imgbox'+(S.editing?'':' clean')+'">'+
-    (im.u?'<img src="'+im.u+'" style="width:'+w+'%" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
-    (S.editing?'<div class="rng"><span class="mini">حجم '+label+'</span><input type="range" min="20" max="100" step="5" value="'+w+'" data-rng="'+which+'"><span class="mini" style="width:38px;text-align:left">'+w+'%</span></div>'+
-      '<div style="display:flex;gap:6px;margin-top:8px">'+
+  const isLogo=which==='small';
+  if(!S.editing){
+    if(isLogo) return '';
+    return '<div class="imgbox clean"><div class="pvimg" style="width:'+w+'%">'+
+      (im.u?'<img class="pvbig" src="'+im.u+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
+      logoImg(d,'')+
+    '</div></div>';
+  }
+  const sw=isLogo?logoW(d):w;
+  const pw=isLogo?sw:w;
+  const rng=isLogo
+    ? '<div class="rng"><span class="mini">حجم اللوجو</span><input type="range" min="14" max="34" step="2" value="'+sw+'" data-rng="'+which+'"><span class="mini" style="width:38px;text-align:left">'+sw+'%</span></div>'
+    : '<div class="rng"><span class="mini">حجم '+label+'</span><input type="range" min="20" max="100" step="5" value="'+w+'" data-rng="'+which+'"><span class="mini" style="width:38px;text-align:left">'+w+'%</span></div>';
+  const preview = isLogo
+    ? (im.u?'<img src="'+im.u+'" style="width:'+pw+'%" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')
+    : '<div class="pvimg" style="width:'+pw+'%">'+
+        (im.u?'<img class="pvbig" src="'+im.u+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
+        logoImg(d,'editbadge')+
+      '</div>';
+  return '<div class="imgbox">'+
+    preview+
+    rng+
+    (isLogo&&im.u?'<div class="hint" style="margin-top:6px">اسحب اللوجو على الصورة الكبيرة عشان تحدّد مكانه.</div>':'')+
+    '<div style="display:flex;gap:6px;margin-top:8px">'+
       '<label class="btn ghost sm" style="flex:1">'+(im.u?ICO_REFRESH+'غيّر الصورة':ICO_CAM+'اختار صورة')+'<input type="file" accept="image/*" data-file="'+which+'" style="display:none"></label>'+
       (im.u?'<button class="btn ghost sm" data-a="crop" data-w="'+which+'">قص</button>':'')+
       (im.u?'<button class="btn danger sm" data-a="rmimg" data-w="'+which+'">امسح</button>':'')+
-      '</div>':'')+
+    '</div>'+
   '</div>';
 }
 
@@ -1291,7 +1335,30 @@ document.addEventListener('input',ev=>{
   if(el.dataset&&el.dataset.rng){
     const w=el.dataset.rng; S.draft[w]=S.draft[w]||{}; S.draft[w].w=+el.value;
     const lab=el.nextElementSibling; if(lab) lab.textContent=el.value+'%';
-    const box=el.closest('.imgbox'); const img=box?box.querySelector('img'):null; if(img) img.style.width=el.value+'%';
+    const box=el.closest('.imgbox');
+    if(w==='small'){
+      const im=box?box.querySelector('img'):null; if(im) im.style.width=el.value+'%';
+      const eb=document.querySelector('.editbadge');
+      if(eb){
+        eb.style.width=el.value+'%';
+        const wr=eb.parentElement.getBoundingClientRect();
+        if(wr.width&&wr.height){
+          const hw=(wr.width*el.value/100)/2, hh=hw;
+          const mx=hw/wr.width*100, my=hh/wr.height*100;
+          const cur=logoPct(S.draft);
+          const nx=Math.max(mx,Math.min(100-mx,cur.x)), ny=Math.max(my,Math.min(100-my,cur.y));
+          if(Math.abs(nx-cur.x)>0.05||Math.abs(ny-cur.y)>0.05){
+            S.draft.small.pos={x:+nx.toFixed(1),y:+ny.toFixed(1)};
+            eb.style.left=nx.toFixed(2)+'%'; eb.style.top=ny.toFixed(2)+'%';
+            saveLogoPos();
+          }
+        }
+      }
+    } else {
+      const pv=box?box.querySelector('.pvimg'):null;
+      if(pv) pv.style.width=el.value+'%';
+      else { const im=box?box.querySelector('img'):null; if(im) im.style.width=el.value+'%'; }
+    }
     clearTimeout(S.imgT); S.imgT=setTimeout(()=>saveImg(w),400);
     return;
   }
@@ -1470,6 +1537,10 @@ async function flushSave(){
   catch(e){toast('مش قادر أحفظ: '+(e.code||e.message));}
 }
 
+async function saveLogoPos(){
+  if(!S.draft||!S.draft.small) return;
+  try{await setDoc(doc(S.db,'products',S.draft.id),{small:{pos:logoPct(S.draft)}},{merge:true});}catch(e){ toast('مش قادر أحفظ مكان اللوجو'); }
+}
 async function saveImg(w){
   if(!S.draft) return;
   const v=S.draft[w]||{};
@@ -1537,7 +1608,7 @@ async function saveImage(which,data){
   const other=which==='big'?S.draft.small:S.draft.big;
   const otherBytes=other&&other.u?other.u.length*0.75:0;
   if(otherBytes+data.length*0.75>820*1024) toast('الصورتين مع بعض أكبر من الحد المسموح، ممكن الصورة متتحفظش. جرّب صورة أصغر.',5000);
-  S.draft[which]={u:data,w:cur.w||(which==='big'?100:50)};
+  S.draft[which]={u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos};
   await setDoc(doc(S.db,'products',S.draft.id),{[which]:S.draft[which],updatedAt:serverTimestamp()},{merge:true});
   toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
   render();
@@ -1684,6 +1755,49 @@ async function cropApply(){
   toast('بضغط الصورة…',4000);
   try{ await saveImage(which,data); }catch(err){ toast('مش قادر أحفظ الصورة المقصوصة'); }
 }
+
+/* ---------- drag the logo badge over the main image (edit mode) ---------- */
+let LOGODRAG=null;
+function logoDown(e){
+  const el=e.target;
+  if(!S.editing||!S.draft||!S.draft.small||!el||!el.classList||!el.classList.contains('editbadge')) return;
+  const wrap=el.parentElement; if(!wrap) return;
+  const wr=wrap.getBoundingClientRect(), br=el.getBoundingClientRect();
+  LOGODRAG={el:el,wrap:wrap,w:wr.width,h:wr.height,bw:br.width,bh:br.height,px:null,py:null,
+    ox:el.style.left, oy:el.style.top, pid:e.pointerId};
+  try{ el.setPointerCapture(e.pointerId); }catch(err){}
+  el.style.cursor='grabbing'; el.classList.add('dragging');
+  e.preventDefault(); e.stopPropagation();
+}
+function logoMove(e){
+  if(!LOGODRAG) return;
+  const g=LOGODRAG, wr=g.wrap.getBoundingClientRect();
+  const x=Math.max(g.bw/2, Math.min(g.w-g.bw/2, e.clientX-wr.left));
+  const y=Math.max(g.bh/2, Math.min(g.h-g.bh/2, e.clientY-wr.top));
+  g.px=(x/g.w)*100; g.py=(y/g.h)*100;
+  g.el.style.left=g.px.toFixed(2)+'%';
+  g.el.style.top=g.py.toFixed(2)+'%';
+  e.preventDefault();
+}
+function logoUp(e){
+  if(!LOGODRAG) return;
+  const g=LOGODRAG; LOGODRAG=null;
+  g.el.style.cursor='grab'; g.el.classList.remove('dragging');
+  try{ g.el.releasePointerCapture(g.pid); }catch(err){}
+  if(e&&e.type==='pointercancel'){
+    g.el.style.left=g.ox||''; g.el.style.top=g.oy||'';
+    return;
+  }
+  if(g.px!==null&&S.draft&&S.draft.small){
+    S.draft.small=Object.assign({},S.draft.small,{pos:{x:+g.px.toFixed(1),y:+g.py.toFixed(1)}});
+    saveLogoPos();
+    toast('اتحفظ مكان اللوجو');
+  }
+}
+document.addEventListener('pointerdown',logoDown);
+document.addEventListener('pointermove',logoMove);
+document.addEventListener('pointerup',logoUp);
+document.addEventListener('pointercancel',logoUp);
 
 /* ---------- backup ---------- */
 function exportJson(){
