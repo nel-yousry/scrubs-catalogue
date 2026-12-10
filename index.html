@@ -658,16 +658,28 @@ function logoPct(d){
   return {x:Math.max(10,Math.min(90,x)), y:Math.max(8,Math.min(92,y))};
 }
 /* which edges the badge is stuck to: snapped axes sit exactly on the image border, free axes use percentages */
+/* a position saved close enough to a border counts as stuck to it, so records made before snapping existed still render flush */
+const LOGO_SNAP_PCT=5;
+function logoAutoSnap(d){
+  const p=logoPct(d), w=logoW(d);
+  const hw=w/2, hh=(w/2)*0.8; /* the photo box is 4:5, so the badge is taller than its width share */
+  let x=null, y=null;
+  if(p.x-hw<=LOGO_SNAP_PCT) x='left'; else if(100-(p.x+hw)<=LOGO_SNAP_PCT) x='right';
+  if(p.y-hh<=LOGO_SNAP_PCT) y='top'; else if(100-(p.y+hh)<=LOGO_SNAP_PCT) y='bottom';
+  return {x:x,y:y};
+}
 function logoSnap(d){
   const p=d&&d.small&&d.small.pos;
   if(p&&typeof p==='object'&&p.snap&&typeof p.snap==='object'){
-    return {x:p.snap.x==='left'?'left':(p.snap.x==='right'?'right':null),
-            y:p.snap.y==='top'?'top':(p.snap.y==='bottom'?'bottom':null)};
+    const sx=p.snap.x==='left'?'left':(p.snap.x==='right'?'right':null);
+    const sy=p.snap.y==='top'?'top':(p.snap.y==='bottom'?'bottom':null);
+    const auto=logoAutoSnap(d);
+    return {x:sx||auto.x, y:sy||auto.y};
   }
   if(typeof p==='string'){ const m={br:{x:'right',y:'bottom'},bl:{x:'left',y:'bottom'},tr:{x:'right',y:'top'},tl:{x:'left',y:'top'}};
     return m[p]||{x:null,y:null}; }
   if(!p) return {x:'right',y:'bottom'};
-  return {x:null,y:null};
+  return logoAutoSnap(d);
 }
 function logoStyle(d){
   const p=logoPct(d), s=logoSnap(d);
