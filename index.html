@@ -34,7 +34,9 @@ a{color:#0f6d68}
 .pcard .imgs{background:#eceae4;padding:10px 10px 0;overflow:hidden}
 .pcard .imgs .inner{display:flex;flex-direction:column;align-items:center;gap:6px}
 .pcard img{display:block;max-width:100%;max-height:300px;border-radius:12px;object-fit:cover;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;transform-origin:center center;will-change:transform}
-.ph{width:100%;height:170px;border-radius:12px;background:linear-gradient(135deg,#e8e4dc,#dcd7cd);display:flex;align-items:center;justify-content:center;color:#b3aea4;font-size:30px}
+.ph{width:100%;height:170px;border-radius:12px;background:linear-gradient(135deg,#e8e4dc,#dcd7cd);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#a8a294}
+.ph .phic{display:block;line-height:0;opacity:.9}
+.ph .phtx{font-size:11.5px;color:#8d887c;letter-spacing:0}
 .pcard .body{padding:11px 13px 14px}
 .pcard h3{font-size:15px;margin-bottom:3px}
 .en{font-size:11.5px;color:#8b979e;direction:ltr;text-align:right;unicode-bidi:plaintext}
@@ -168,7 +170,11 @@ body{color:var(--text)}
 .search .ic{color:var(--muted)}
 .tag{background:var(--surface2);color:var(--muted);border:1px solid var(--line);border-radius:var(--r-pill);font-size:11px;padding:3px 8px}
 .price{color:var(--text);font-weight:800;font-size:14.5px;font-variant-numeric:tabular-nums}
-.grid{grid-template-columns:1fr 1fr;gap:12px}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wrap.wide{max-width:1180px}
+@media(min-width:760px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1080px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:760px){.bar .top,.bar .search,.bar .chips{max-width:1180px;margin-inline:auto}}
 .pcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);overflow:hidden}
 .pcard .imgs{background:var(--surface2);padding:8px 8px 0}
 .pcard .imgs .inner{gap:4px}
@@ -241,7 +247,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .pcard img.small{flex:0 0 auto;max-height:120px;object-fit:contain;border-radius:8px}
 .pcard .body{flex:1 1 auto}
 .pcard .imgs .ph{height:100%}
-.pcard .ph.big{flex:1 1 100%;width:100%;font-size:34px;letter-spacing:1px}
+.pcard .ph.big{flex:1 1 100%;width:100%}
 .cropper{position:fixed;inset:0;z-index:95;background:#0a0b0c;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
 .cropper[hidden]{display:none}
 .cstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;padding:26px}
@@ -257,8 +263,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .cbar{display:flex;gap:8px}
 .cbar .btn{flex:1}
 .pcard .imgs .inner{position:relative}
-.lgobadge{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1/1;background:#fff;border-radius:12px;box-shadow:0 5px 16px rgba(0,0,0,.22);object-fit:contain;padding:4px;box-sizing:border-box;z-index:2;max-height:none}
-.pcard .lgobadge{object-fit:contain}
+.lgobadge{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1/1;background:transparent;border-radius:12px;box-shadow:0 5px 16px rgba(0,0,0,.25);object-fit:cover;object-position:center;padding:0;box-sizing:border-box;z-index:2;max-height:none}
 .pvimg{position:relative;display:block;margin:0 auto}
 .pvimg .pvbig{display:block;width:100%;border-radius:14px}
 .editbadge,.imgbox img.editbadge,.pcard img.editbadge{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
@@ -308,7 +313,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:''}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
 const THEME_KEY='scrubs-theme';
@@ -411,27 +416,43 @@ function boot(){
 
 function unsubAll(){S.unsub.forEach(f=>{try{f();}catch(e){}});S.unsub=[];}
 
+const DENY_CODES=['permission-denied','unauthenticated','failed-precondition'];
+function isDenied(code){return DENY_CODES.indexOf(code)>=0;}
 async function checkAccess(){
-  S.authorized=false;S.blocked=false;
+  S.authorized=false;S.blocked=false;S.offlineErr=false;S.accessErr='';
   const em=norm(S.user&&S.user.email);
+  let meCode='';
   try{
     const msnap=await getDoc(doc(S.db,'members',em));
     S.me=msnap.exists()?msnap.data():null;
-  }catch(e){S.me=null;}
+  }catch(e){S.me=null;meCode=(e&&e.code)||'unknown';}
   if(S.me&&S.me.blocked){S.blocked=true;S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
+  if(meCode&&!isDenied(meCode)){
+    /* the connection failed, not the permission: never tell a member they are unauthorised */
+    S.offlineErr=true;S.accessErr=meCode;render();return;
+  }
   try{
     const snap=await getDoc(doc(S.db,'meta','schema'));
-    S.authorized=true;
+    S.authorized=true;S.offlineErr=false;S.accessErr='';
     if(!snap.exists()&&canEdit()){
       await setDoc(doc(S.db,'meta','schema'),{fields:DEFAULT_FIELDS,updatedAt:serverTimestamp()});
     }
     subscribeAll();
   }catch(e){
     S.authorized=false;
-    S.offlineErr=(e&&e.code==='unavailable');
+    const c=(e&&e.code)||'unknown';
+    S.accessErr=c;
+    S.offlineErr=!isDenied(c);
     render();
   }
 }
+async function retryAccess(){
+  if(S.busy||!S.user) return;
+  S.busy=true;S.retrying=true;render();
+  try{ await checkAccess(); }
+  finally{ S.busy=false;S.retrying=false;render(); }
+}
+try{window.addEventListener('online',()=>{ if(S.user&&!S.authorized&&S.offlineErr) retryAccess(); });}catch(e){}
 
 function adminEmail(){const c=S.cfg||{};if(c.adminUser) return norm(c.adminUser)+'@'+USER_DOMAIN;return norm(c.adminEmail||'');}
 function isAdmin(){const a=adminEmail();return !!(a&&S.user&&norm(S.user.email)===a);}
@@ -471,7 +492,7 @@ function subscribeAll(){
 }
 
 function render(){
-  if(S.booting){app.innerHTML='<div class="wrap"><div class="empty">لحظة…</div></div>';return;}
+  if(S.booting||S.retrying){app.innerHTML='<div class="wrap"><div class="empty">لحظة…</div></div>';return;}
   if(S.route.name==='invite'&&!S.authorized){
     const code=S.route.code||'';
     if(!code){S.inviteState='enter';}
@@ -480,7 +501,7 @@ function render(){
   }
   if(!S.user){app.innerHTML=viewLogin();return;}
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
-  if(!S.authorized){app.innerHTML=viewNoAccess();return;}
+  if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
   let body='';
   if(S.route.name==='product') body=viewProduct();
   else if(S.route.name==='fields') body=canEdit()?viewFields():viewList();
@@ -542,6 +563,16 @@ function viewNoAccess(){
    '</div></div>';
 }
 
+function viewOffline(){
+  return '<div class="wrap"><div class="loginbox"><div class="logo">📶</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">مش قادر أوصل للسيرفر</h1>'+
+   '<p>النت فصل أو السيرفر مش مستجيب. بياناتك محفوظة زي ما هي، وكل اللي محتاج تعمله إنك تجرب تاني.</p>'+
+   (S.accessErr?'<p class="hint">كود المشكلة: <span dir="ltr">'+esc(S.accessErr)+'</span></p>':'')+
+   '<div style="height:10px"></div><button class="btn wide" data-a="retry">حاول تاني</button>'+
+   '<div style="height:8px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>'+
+   '</div></div>';
+}
+
 /* ---------- list ---------- */
 function fieldById(id){return (S.schema||[]).find(f=>f.id===id);}
 function val(p,id){return (p.v&&p.v[id])||'';}
@@ -582,12 +613,12 @@ function viewList(){
       '</div></div>';
     return h;
   }
-  h+='<div class="wrap"><div class="grid">'+ps.map(p=>{
+  h+='<div class="wrap wide"><div class="grid">'+ps.map(p=>{
     const big=p.big&&p.big.u, small=p.small&&p.small.u;
     const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
     return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
       '<div class="imgs"><div class="inner">'+
-        (big?'<img class="big" src="'+big+'" style="width:'+(p.big.w||100)+'%" alt="">':'<div class="ph big">'+(esc(name.trim().charAt(0))||'؟')+'</div>')+
+        (big?'<img class="big" src="'+big+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
         (small?'<img class="lgobadge" style="width:'+logoW(p)+'%;left:'+logoPct(p).x+'%;top:'+logoPct(p).y+'%" src="'+small+'" alt="">':'')+
       '</div></div>'+
       '<div class="body"><h3>'+esc(name)+'</h3>'+
@@ -609,6 +640,8 @@ function viewList(){
 /* ---------- product ---------- */
 function currentProduct(){return S.products.find(p=>p.id===S.route.id);}
 
+const ICO_PIC='<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4.5 17.5l4.6-4.6 3.4 3.4 2.8-2.8 4.2 4.2"/></svg>';
+function phBox(cls){return '<div class="ph '+cls+'"><span class="phic">'+ICO_PIC+'</span><span class="phtx">مفيش صورة</span></div>';}
 const ICO_REFRESH='<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>';
 const ICO_CAM='<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg>';
 function logoPct(d){
@@ -1095,6 +1128,7 @@ document.addEventListener('click',async ev=>{
   if(EDIT_ONLY.indexOf(a)>=0&&!canEdit()) return toast('مش مسموح لك بالتعديل');
   if(MANAGE_ONLY.indexOf(a)>=0&&!canManage()) return toast('مش مسموح لك بإدارة الأعضاء');
   const nav=r=>{location.hash=r==='list'?'#/':'#/'+r;};
+  if(a==='retry'){retryAccess();return;}
   if(a==='authmode'){S.authMode=S.authMode==='up'?'in':'up';S.authErr='';render();}
   else if(a==='goinvite'){S.inviteCode='';S.inviteDoc=null;S.inviteErr='';location.hash='#/invite';render();}
   else if(a==='tologin'){S.inviteState='';S.inviteDoc=null;S.inviteCode='';S.inviteErr='';location.hash='#/';render();}
@@ -1798,6 +1832,23 @@ document.addEventListener('pointerdown',logoDown);
 document.addEventListener('pointermove',logoMove);
 document.addEventListener('pointerup',logoUp);
 document.addEventListener('pointercancel',logoUp);
+
+/* a broken image must never leave a spinner or a broken icon behind */
+document.addEventListener('error',ev=>{
+  const t=ev.target;
+  if(!t||t.tagName!=='IMG') return;
+  if(t.classList&&t.classList.contains('lgobadge')){ t.remove(); return; }
+  const isBig=t.classList&&t.classList.contains('big');
+  const isPv=t.classList&&t.classList.contains('pvbig');
+  if(!isBig&&!isPv){
+    if(t.closest&&t.closest('#viewer')){ closeViewer(); toast('الصورة مش ظاهرة'); }
+    return;
+  }
+  const d=document.createElement('div');
+  if(isBig){ d.className='ph big'; d.innerHTML='<span class="phic">'+ICO_PIC+'</span><span class="phtx">مفيش صورة</span>'; }
+  else { d.className='none'; d.textContent='الصورة مش ظاهرة'; }
+  if(t.parentNode) t.parentNode.replaceChild(d,t);
+},true);
 
 /* ---------- backup ---------- */
 function exportJson(){
