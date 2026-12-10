@@ -553,7 +553,7 @@ function listItems(fid,q){
   };
   paletteFor(fid).forEach(p=>push(p.v,p.label,p.code,p.hex,p.ar,p.alts));
   (STD_LIST[fid]||[]).forEach(x=>push(x,x,'','','',[]));
-  (S.products||[]).forEach(p=>splitList(val(p,fid)).forEach(x=>push(x,x,'','','',[])));
+  (S.products||[]).forEach(p=>splitList(val(p,fid)).forEach(x=>{if(fid==='colours'&&colourMatch(x))return;push(x,x,'','','',[]);}));
   const t=norm(q).trim();
   const hits=t?out.filter(o=>norm(o.label).indexOf(t)>=0||norm(o.v).indexOf(t)>=0||norm(o.code).indexOf(t)>=0||norm(o.ar).indexOf(t)>=0):out;
   return hits.slice(0,60);
