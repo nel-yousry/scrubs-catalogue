@@ -79,6 +79,14 @@ a{color:#0f6d68}
 .empty .big{font-size:40px;margin-bottom:8px}
 .warn{background:#fdf3e7;border:1px solid #f0dcc0;color:#8a5a17;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
 .ok{background:#eaf5f1;border:1px solid #cbe6dd;color:#14624f;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+.mrow{border-bottom:1px solid #eee7db;padding:11px 0}
+.mrow:last-child{border-bottom:0}
+.mhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.muser{font-weight:700;font-size:14px}
+.mact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mact select{padding:7px 9px;border-radius:10px;border:1px solid #ddd7cc;background:#fff;font:inherit;font-size:12.5px;color:#16242c}
+.remember{display:flex;align-items:center;gap:9px;font-size:13px;color:#16242c;margin:0 0 12px;padding:10px 12px;border:1px solid #ddd7cc;border-radius:12px;background:#fff;cursor:pointer}
+.remember input{width:18px;height:18px;margin:0;accent-color:#0f6d68;flex:0 0 auto}
 .err{background:#fdeceb;border:1px solid #f6cfcb;color:#a5271f;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
 .steps{counter-reset:s;padding:0;margin:0;list-style:none}
 .steps li{counter-increment:s;position:relative;padding:0 34px 14px 0;font-size:14px}
@@ -109,11 +117,12 @@ hr{border:0;border-top:1px solid #eeeae2;margin:14px 0}
 <div id="toast" class="toast"></div>
 <script type="module">
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot, query, orderBy, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updateEmail, updatePassword } from 'firebase/auth';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
-const BAKED_CFG={apiKey:"AIzaSyCdTiJW0-77w3ywy7uN_RVJeEGpsP7ugro",authDomain:"scrubs-catalogue.firebaseapp.com",projectId:"scrubs-catalogue",storageBucket:"scrubs-catalogue.firebasestorage.app",messagingSenderId:"116537954537",appId:"1:116537954537:web:115609e63f2c388de52078",adminEmail:"wx33693@gmail.com"};
+const USER_DOMAIN='scrubs-catalogue.app';
+const BAKED_CFG={apiKey:"AIzaSyCdTiJW0-77w3ywy7uN_RVJeEGpsP7ugro",authDomain:"scrubs-catalogue.firebaseapp.com",projectId:"scrubs-catalogue",storageBucket:"scrubs-catalogue.firebasestorage.app",messagingSenderId:"116537954537",appId:"1:116537954537:web:115609e63f2c388de52078",adminUser:"nel",adminEmail:""};
 const app=document.getElementById('app'), toastEl=document.getElementById('toast');
 
 const DEFAULT_FIELDS=[
@@ -138,6 +147,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:''}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
+ remember:true, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
 
@@ -167,29 +177,56 @@ function parseCfg(raw){
 }
 
 function rulesText(email){
+  const adm=email||('nel@'+USER_DOMAIN);
   return "rules_version = '2';\n"+
 "service cloud.firestore {\n"+
 "  match /databases/{database}/documents {\n"+
 "    function isAdmin() {\n"+
-"      return request.auth != null && request.auth.token.email == '"+email+"';\n"+
+"      return request.auth != null && request.auth.token.email == '"+adm+"';\n"+
+"    }\n"+
+"    function myMember() {\n"+
+"      return get(/databases/$(database)/documents/members/$(request.auth.token.email)).data;\n"+
 "    }\n"+
 "    function isMember() {\n"+
-"      return request.auth != null && (isAdmin() || exists(/databases/$(database)/documents/members/$(request.auth.token.email)));\n"+
+"      return request.auth != null && (isAdmin() ||\n"+
+"        (exists(/databases/$(database)/documents/members/$(request.auth.token.email)) && myMember().blocked != true));\n"+
 "    }\n"+
-"    match /products/{id} { allow read, write: if isMember(); }\n"+
-"    match /meta/{id} { allow read, write: if isMember(); }\n"+
-"    match /members/{id} { allow read: if isMember(); allow write: if isAdmin(); }\n"+
+"    function roleOf() {\n"+
+"      return isAdmin() ? 'manage' : (isMember() ? myMember().role : 'none');\n"+
+"    }\n"+
+"    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }\n"+
+"    function canManage() { return roleOf() == 'manage'; }\n"+
+"    match /products/{id} { allow read: if isMember(); allow write: if canEdit(); }\n"+
+"    match /meta/{id} { allow read: if isMember(); allow write: if canEdit(); }\n"+
+"    match /members/{id} {\n"+
+"      allow get: if request.auth != null && (request.auth.token.email == id || canManage());\n"+
+"      allow list: if canManage();\n"+
+"      allow create, delete: if canManage();\n"+
+"      allow update: if canManage()\n"+
+"        || (request.auth != null && request.auth.token.email == id\n"+
+"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinedAt','lastSeen']));\n"+
+"    }\n"+
+"    match /invites/{code} {\n"+
+"      allow get: if true;\n"+
+"      allow list: if canManage();\n"+
+"      allow create, delete: if canManage();\n"+
+"      allow update: if canManage()\n"+
+"        || (resource.data.registered == false && resource.data.spent == false\n"+
+"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['spent','spentAt'])\n"+
+"            && request.resource.data.spent == true)\n"+
+"        || (request.auth != null && request.auth.token.email == resource.data.authEmail\n"+
+"            && resource.data.registered == false\n"+
+"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registered','registeredAt'])\n"+
+"            && request.resource.data.registered == true);\n"+
+"    }\n"+
 "  }\n"+
 "}";
 }
 
-function b64enc(s){return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
-function b64dec(s){try{return decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));}catch(e){return '';}}
-
-function saveCfg(cfg){S.cfg=cfg;try{localStorage.setItem(CFG_KEY,JSON.stringify(cfg));}catch(e){}}
 function loadCfg(){
   try{localStorage.removeItem(CFG_KEY);localStorage.removeItem(STEP_KEY);}catch(e){}
-  S.cfg=BAKED_CFG;
+  S.cfg=Object.assign({},BAKED_CFG);
+  try{const o=localStorage.getItem('scrubs_admin_v1');if(o) S.cfg.adminUser=o;}catch(e){}
   return true;
 }
 
@@ -206,11 +243,17 @@ function boot(){
 function unsubAll(){S.unsub.forEach(f=>{try{f();}catch(e){}});S.unsub=[];}
 
 async function checkAccess(){
-  S.authorized=false;
+  S.authorized=false;S.blocked=false;
+  const em=norm(S.user&&S.user.email);
+  try{
+    const msnap=await getDoc(doc(S.db,'members',em));
+    S.me=msnap.exists()?msnap.data():null;
+  }catch(e){S.me=null;}
+  if(S.me&&S.me.blocked){S.blocked=true;S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
   try{
     const snap=await getDoc(doc(S.db,'meta','schema'));
     S.authorized=true;
-    if(!snap.exists()&&isAdmin()){
+    if(!snap.exists()&&canEdit()){
       await setDoc(doc(S.db,'meta','schema'),{fields:DEFAULT_FIELDS,updatedAt:serverTimestamp()});
     }
     subscribeAll();
@@ -221,7 +264,17 @@ async function checkAccess(){
   }
 }
 
-function isAdmin(){return !!(S.cfg&&S.cfg.adminEmail&&S.user&&norm(S.user.email)===norm(S.cfg.adminEmail));}
+function adminEmail(){const c=S.cfg||{};if(c.adminUser) return norm(c.adminUser)+'@'+USER_DOMAIN;return norm(c.adminEmail||'');}
+function isAdmin(){const a=adminEmail();return !!(a&&S.user&&norm(S.user.email)===a);}
+function userOk(v){return /^[a-z0-9][a-z0-9._-]{1,22}[a-z0-9]$/.test(norm(v));}
+function userToEmail(v){const x=norm(v);if(!x) return '';if(x.indexOf('@')>=0) return x;if(!userOk(x)) return '';return x+'@'+USER_DOMAIN;}
+function emailToUser(e){const x=norm(e);return x.slice(-(USER_DOMAIN.length+1))==='@'+USER_DOMAIN?x.slice(0,-(USER_DOMAIN.length+1)):x;}
+function myRole(){if(isAdmin()) return 'manage';return (S.me&&S.me.role)||'view';}
+function canEdit(){const r=myRole();return r==='edit'||r==='manage';}
+function canManage(){return myRole()==='manage';}
+function roleLabel(r){return r==='manage'?'إدارة الأعضاء':(r==='edit'?'تعديل':'مشاهدة فقط');}
+function tsMs(v){if(!v) return 0;if(typeof v==='number') return v;if(v.seconds) return v.seconds*1000;if(v.toMillis) return v.toMillis();return 0;}
+function fmtDate(v){const ms=tsMs(v);if(!ms) return '';const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 
 function subscribeAll(){
   unsubAll();
@@ -234,22 +287,35 @@ function subscribeAll(){
     S.products=sn.docs.map(d=>({id:d.id,...d.data()}));
     if(!S.editing) render();
   },err=>{console.warn(err);}));
-  if(isAdmin()){
+  if(canManage()){
+    const onErr=err=>{if(err&&err.code==='permission-denied'){S.accessLost=true;S.authorized=false;render();}};
     S.unsub.push(onSnapshot(collection(S.db,'members'),sn=>{
-      S.members=sn.docs.map(d=>d.data());
-      if(S.route.name==='settings'&&!S.editing) render();
-    },()=>{}));
+      S.members=sn.docs.map(d=>({id:d.id,...d.data()}));
+      if((S.route.name==='settings'||S.route.name==='members')&&!S.editing) render();
+    },onErr));
+    S.unsub.push(onSnapshot(collection(S.db,'invites'),sn=>{
+      S.invites=sn.docs.map(d=>({id:d.id,...d.data()}));
+      if((S.route.name==='settings'||S.route.name==='members')&&!S.editing) render();
+    },onErr));
   }
   render();
 }
 
 function render(){
   if(S.booting){app.innerHTML='<div class="wrap"><div class="empty">لحظة…</div></div>';return;}
+  if(S.route.name==='invite'&&!S.authorized){
+    const code=S.route.code||'';
+    if(!code){S.inviteState='enter';}
+    else if(S.inviteCode!==code){S.inviteCode=code;S.inviteDoc=null;S.inviteState='loading';setTimeout(()=>loadInvite(code),0);}
+    app.innerHTML=viewInvite();return;
+  }
   if(!S.user){app.innerHTML=viewLogin();return;}
+  if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(!S.authorized){app.innerHTML=viewNoAccess();return;}
   let body='';
   if(S.route.name==='product') body=viewProduct();
-  else if(S.route.name==='fields') body=viewFields();
+  else if(S.route.name==='fields') body=canEdit()?viewFields():viewList();
+  else if(S.route.name==='members') body=canManage()?viewMembers():viewList();
   else if(S.route.name==='settings') body=viewSettings();
   else if(S.route.name==='guide') body=viewGuide();
   else body=viewList();
@@ -262,8 +328,8 @@ function tabs(){
   const I=(d)=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
   return '<div class="tabs">'+
    '<button data-a="go" data-r="list" class="'+on('list')+'">'+I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')+'الكتالوج</button>'+
-   '<button data-a="go" data-r="fields" class="'+on('fields')+'">'+I('<path d="M4 6h16M4 12h16M4 18h10"/>')+'الخانات</button>'+
-   '<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>'+
+   (canEdit()?'<button data-a="go" data-r="fields" class="'+on('fields')+'">'+I('<path d="M4 6h16M4 12h16M4 18h10"/>')+'الخانات</button>':'')+
+   (canManage()?'<button data-a="go" data-r="members" class="'+on('members')+'">'+I('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')+'الأعضاء</button>'+'':'')+'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>'+
   '</div>';
 }
 
@@ -276,23 +342,32 @@ function viewLogin(){
    '<div class="mini" style="margin-bottom:16px">'+esc(S.cfg.projectId)+'</div>'+
    '<div class="card pad">'+
    (S.authErr?'<div class="err">'+esc(S.authErr)+'</div>':'')+
-   '<div class="field"><label>الإيميل</label><input id="email" inputmode="email" dir="ltr" autocomplete="username" value="'+esc(S.lastEmail||'')+'"></div>'+
-   '<div class="field"><label>الباسورد</label><input id="pass" type="password" dir="ltr" autocomplete="current-password"></div>'+
+   '<div class="field"><label>البريد الإلكتروني</label><input id="email" inputmode="text" autocapitalize="none" spellcheck="false" dir="ltr" autocomplete="username" placeholder="اسم المستخدم" value="'+esc(S.lastEmail||'')+'"></div>'+
+   '<div class="field"><label>الباسورد</label><input id="pass" type="password" dir="ltr" autocomplete="'+(signup?'new-password':'current-password')+'"></div>'+
+   (signup?'':'<label class="remember"><input type="checkbox" id="remember"'+(S.remember?' checked':'')+'><span>تسجيل الدخول تلقائيًا</span></label>')+
    '<button class="btn wide" data-a="login">'+(signup?'إنشاء حساب':'دخول')+'</button>'+
    '<div style="height:10px"></div>'+
-   '<button class="btn ghost wide" data-a="authmode">'+(signup?'عندي حساب بالفعل — دخول':'أول مرة؟ اعمل حساب جديد')+'</button>'+
+   '<button class="btn ghost wide" data-a="goinvite">🎟️ معاك كود دعوة؟ ادخل من هنا</button>'+
    '</div>'+
    '<div class="hint" style="text-align:center;margin-top:14px">'+
-     (signup?'سجّل بإيميلك إنت. أول حساب في الكتالوج لازم يتعمل بإيميل <b dir="ltr">wx33693@gmail.com</b> (صاحب الكتالوج)، وبعد كده ضيف إيميلات زمايلك من الإعدادات.':'الحساب لازم يكون مضاف من صاحب الكتالوج، وإلا مش هيشوف حاجة.')+
+     'الحساب بيتعمل بكود دعوة بس. لو معاك كود، اضغط الزرار اللي فوق واختار باسورد بتاعك. ولو نسيت الباسورد، صاحب الكتالوج يبعتلك كود جديد.'+
    '</div>'+
    '</div></div>';
+}
+
+function viewBlocked(){
+  return '<div class="wrap"><div class="loginbox"><div class="logo">🚫</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">تم إيقاف وصولك</h1>'+
+   '<p>حسابك موقوف من الكتالوج دلوقتي، فمش قادر يقرأ أو يعدّل أي حاجة.</p>'+
+   '<p class="hint">كلم نل لو ده حصل بالغلط.</p>'+
+   '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button></div></div>';
 }
 
 function viewNoAccess(){
   return '<div class="wrap"><div class="loginbox"><div class="logo">🔒</div>'+
    '<h1 style="font-size:18px;margin-bottom:8px">الحساب ده مش مصرّح له</h1>'+
-   '<p>سجلت دخول بـ <b dir="ltr">'+esc(S.user?S.user.email:'')+'</b>، بس الإيميل ده مش مضاف في قائمة الكتالوج.</p>'+
-   '<p class="hint">'+(isAdmin()?'إنت الأدمن، بس قواعد الأمان في Firebase لسه مش منشورة بنفس الإيميل. ارجع لخطوة القواعد.':'اطلب من نل يضيف إيميلك من الإعدادات جوه الكتالوج.')+'</p>'+
+   '<p>سجلت دخول باسم <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b>، بس الاسم ده مش مضاف في قائمة الكتالوج.</p>'+
+   '<p class="hint">'+(isAdmin()?'إنت صاحب الكتالوج، بس قواعد الأمان في Firebase لسه مش متظبطة على اسم المستخدم بتاعك. لازم تتحدث من الكونسول.':'اطلب من نل يضيف اسم المستخدم بتاعك من الإعدادات جوه الكتالوج.')+'</p>'+
    '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button>'+
    (isAdmin()?'<div style="height:8px"></div><button class="btn ghost wide" data-a="go" data-r="guide">دليل التركيب</button>':'')+
    '</div></div>';
@@ -467,27 +542,63 @@ function viewFields(){
 }
 
 /* ---------- settings ---------- */
+function latestInvite(u){
+  const list=(S.invites||[]).filter(i=>norm(i.username)===norm(u));
+  if(!list.length) return null;
+  list.sort((a,b)=>(b.ts||0)-(a.ts||0));
+  return list[0];
+}
+
+function prevNameOf(m){
+  const list=(m&&m.prevUsernames)||[];
+  if(!list.length) return '';
+  const cutoff=Date.now()-30*24*3600*1000;
+  const fresh=list.filter(x=>tsMs(x.at)>cutoff);
+  if(!fresh.length) return '';
+  fresh.sort((a,b)=>tsMs(b.at)-tsMs(a.at));
+  return fresh[0].u||'';
+}
+function displayUser(m){
+  const u=(m&&m.username)||emailToUser((m&&m.email)||'');
+  const prev=prevNameOf(m);
+  return prev&&norm(prev)!==norm(u)?(u+' ('+prev+')'):u;
+}
+function memberStateBadge(u,blocked){
+  const inv=latestInvite(u);
+  let st=inv?(inv.registered?'<span class="badge" style="background:#e3f3ea;color:#0f6d68">اتسجل ✓</span>'
+    :(inv.spent?'<span class="badge" style="background:#fdf1e0;color:#a2630a">اتفتح ومكملش</span>'
+    :'<span class="badge" style="background:#eaf1f7;color:#2b5b7c">كود جاهز</span>')):'<span class="badge" style="background:#f1f1ee;color:#8b979e">مفيش كود</span>';
+  if(blocked) st+=' <span class="badge" style="background:#fdeceb;color:#a5271f">موقوف</span>';
+  return st;
+}
+
 function viewSettings(){
-  const em=S.user?S.user.email:'';
-  const share=location.origin+location.pathname+'#cfg='+encodeURIComponent(b64enc(JSON.stringify(S.cfg)));
+  const em=norm(S.user?S.user.email:'');
+  const meUser=emailToUser(em);
   let h='<div class="bar"><div class="top"><div><h1>الإعدادات</h1><div class="sub">'+esc(S.cfg.projectId)+'</div></div></div></div><div class="wrap">';
   h+='<div class="sec">الحساب</div><div class="card pad">'+
-     '<div class="kv"><div class="k">مسجل بـ</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
-     '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+(isAdmin()?'صاحب الكتالوج (أدمن)':'محرّر')+'</div></div>'+
+     '<div class="kv"><div class="k">اسم المستخدم</div><div class="v" dir="ltr">'+esc(meUser)+'</div></div>'+
+     '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+(isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole()))+'</div></div>'+
      '<div style="height:10px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button></div>';
 
-  if(isAdmin()){
-    h+='<div class="sec">الزمايل اللي معاهم دخول</div><div class="card pad">'+
-      (S.members.length?S.members.map(m=>'<div class="li" style="padding-inline:0"><span dir="ltr" style="flex:1">'+esc(m.email||m.id)+'</span>'+
-        (norm(m.email)===norm(em)?'<span class="badge">إنت</span>':'<button class="btn danger sm" data-a="rmmember" data-e="'+esc(m.email)+'">✕</button>')+'</div>').join(''):
-        '<div class="mini">مفيش حد مضاف غيرك.</div>')+
-      '<div style="height:10px"></div><div class="field"><label>ضيف إيميل زميل</label><input id="newmember" dir="ltr" inputmode="email" placeholder="name@gmail.com"></div>'+
-      '<button class="btn wide" data-a="addmember">ضيف</button>'+
-      '<div class="hint">الزميل يعمل حساب بنفس الإيميل من شاشة الدخول، وبعدها يشوف الكتالوج.</div></div>';
-    h+='<div class="sec">لينك الكتالوج</div><div class="card pad">'+
-      '<div class="hint" style="margin-bottom:8px">ابعت اللينك ده للزميل بعد ما تضيف إيميله. بيفتح الكتالوج على طول.</div>'+
-      '<pre class="rules wrapurl" style="font-size:10px;direction:ltr">'+esc(location.origin+location.pathname)+'</pre>'+
-      '<div style="height:8px"></div><button class="btn ghost wide" data-a="copyshare">انسخ اللينك</button></div>';
+  h+='<div class="sec">تغيير الباسورد</div><div class="card pad">'+
+    (S.accMsg?'<div class="'+(S.accErr?'err':'ok')+'">'+esc(S.accMsg)+'</div>':'')+
+    '<div class="field"><label>الباسورد الحالي</label><input id="curpass" type="password" dir="ltr" autocomplete="current-password"></div>'+
+    '<div class="field"><label>الباسورد الجديد</label><input id="newpass" type="password" dir="ltr" autocomplete="new-password"></div>'+
+    '<div class="field"><label>الباسورد الجديد تاني</label><input id="newpass2" type="password" dir="ltr" autocomplete="new-password"></div>'+
+    '<button class="btn wide" data-a="chpass">غيّر الباسورد</button></div>';
+
+  if(canManage()){
+    h+='<div class="sec">تغيير اسم المستخدم</div><div class="card pad">'+
+      '<div class="field"><label>الاسم الجديد</label><input id="newuname" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="مثال: nel2"></div>'+
+      '<div class="field"><label>الباسورد الحالي</label><input id="unamepass" type="password" dir="ltr" autocomplete="current-password"></div>'+
+      '<button class="btn wide" data-a="chuser">غيّر الاسم</button>'+
+      '<div class="hint">الاسم القديم بيفضل معروض جنب الجديد في تاب الأعضاء لمدة ٣٠ يوم، وبعدها بيتشال لوحده.'+
+      (isAdmin()?' <b>مهم:</b> بعد ما تغيّر اسمك، لازم تنشر القواعد الجديدة في Firebase من دليل التركيب، وإلا مش هتقدر تدخل.':'')+'</div></div>';
+  }
+
+  if(canManage()){
+    h+='<div class="sec">الأعضاء</div><div class="card"><div class="li" data-a="go" data-r="members"><span>👥</span><span class="sp">إدارة الأعضاء والدعوات</span><span class="mini">›</span></div></div>';
   }
 
   h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
@@ -505,9 +616,42 @@ function viewSettings(){
   return h;
 }
 
+function viewMembers(){
+  const em=norm(S.user?S.user.email:'');
+  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+S.members.length+' حساب · الدعوات بتشتغل مرة واحدة</div></div></div></div><div class="wrap">';
+  h+='<div class="card pad"><div class="field"><label>ضيف زميل باسم مستخدم</label><input id="newmember" dir="ltr" inputmode="text" autocapitalize="none" spellcheck="false" placeholder="مثال: ahmed"></div>'+
+    '<div class="field"><label>الصلاحية</label><select id="newrole"><option value="edit">تعديل الكتالوج</option><option value="view">مشاهدة فقط</option><option value="manage">إدارة الأعضاء</option></select></div>'+
+    '<button class="btn wide" data-a="addmember">ضيف واعمل كود دعوة</button>'+
+    '<div class="hint">حروف إنجليزي وأرقام، ٣ حروف على الأقل. الكود بيتقفل أول ما يتفتح، فلو الزميل مكمّلش اعمل كود جديد.</div>'+
+    (S.inviteLink?'<div style="height:12px"></div><div class="field"><label>لينك الدعوة</label><pre class="rules wrapurl" style="font-size:10px;direction:ltr;white-space:pre-wrap;word-break:break-all">'+esc(S.inviteLink)+'</pre></div>'+
+      '<button class="btn wide" data-a="copyinvite">انسخ لينك الدعوة</button>':'')+
+    '</div>';
+  h+='<div class="sec">كل الأعضاء</div><div class="card pad">';
+  if(!S.members.length) h+='<div class="mini">مفيش حد مضاف.</div>';
+  S.members.forEach(m=>{
+    const mid=norm(m.email||m.id);
+    const u=displayUser({...m,email:mid});
+    const role=m.role||'view';
+    const blocked=!!m.blocked;
+    const joined=m.joinedAt?fmtDate(m.joinedAt):'لسه مسجلش';
+    const me=mid===em;
+    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(u)+'</span>'+(me?'<span class="badge">إنت</span>':'')+memberStateBadge(u,blocked)+'</div>'+
+      '<div class="mini" style="margin:4px 0 8px">'+roleLabel(role)+' · انضم: '+esc(joined)+'</div>'+
+      '<div class="mact">'+
+      (me?'':'<select data-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
+        '<button class="btn ghost sm" data-a="setrole" data-e="'+esc(mid)+'">حفظ الصلاحية</button>')+
+      '<button class="btn ghost sm" data-a="invite" data-e="'+esc(mid)+'" data-u="'+esc(u)+'">كود جديد</button>'+
+      (me?'':'<button class="btn '+(blocked?'ghost':'danger')+' sm" data-a="'+(blocked?'unblockmember':'blockmember')+'" data-e="'+esc(mid)+'">'+(blocked?'رجّع الوصول':'أوقف الوصول')+'</button>'+
+        '<button class="btn danger sm" data-a="rmmember" data-e="'+esc(mid)+'">امسح</button>')+
+      '</div></div>';
+  });
+  h+='</div><div class="hint" style="text-align:center;margin-top:16px">الإيقاف بيمنع القراءة والتعديل من السيرفر نفسه، مش من الشاشة بس.</div></div>';
+  return h;
+}
+
 /* ---------- guide ---------- */
 function viewGuide(){
-  const em=norm(S.cfg.adminEmail||(S.user&&S.user.email)||'');
+  const em=adminEmail()||norm(S.user&&S.user.email||'');
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div><h1>دليل التركيب</h1><div class="sub">كل خطوة مكتوبة لو احتجتها تاني</div></div></div></div><div class="wrap">';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي الكتالوج شغال</h3>'+
    '<p>الصفحة دي مجرد واجهة. البيانات الحقيقية متخزنة في قاعدة بيانات Firebase، وFirebase بيرفض أي قراءة أو تعديل من غير حساب مسموح. يعني حتى لو حد فتح لينك الموقع وشاف الكود، مش هيشوف ولا صنف.</p>'+
@@ -515,15 +659,15 @@ function viewGuide(){
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">قواعد الأمان</h3>'+
    '<pre class="rules" id="rulesbox">'+esc(rulesText(em))+'</pre>'+
    '<div style="height:8px"></div><button class="btn ghost wide" data-a="copyrules">📋 انسخ</button>'+
-   '<div class="hint" style="margin-top:8px">الإيميل اللي جوه القواعد هو صاحب الكتالوج الوحيد اللي يقدر يضيف أو يشيل زمايل.</div></div>';
+   '<div class="hint" style="margin-top:8px">الإيميل اللي جوه القواعد هو اسم مستخدم صاحب الكتالوج (بيتكتب بصيغة إيميل داخلي)، وهو الوحيد اللي يقدر يضيف أو يشيل زمايل.</div></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تضيف زميل</h3>'+
-   '<p>من الإعدادات → ضيف إيميله → قوله يعمل حساب من شاشة الدخول بنفس الإيميل. مش محتاج أي حاجة تانية.</p></div>';
+   '<p>من الإعدادات → اكتب اسم المستخدم بتاعه → اضغط "ضيف واعمل كود دعوة" → ابعتله اللينك اللي اتنسخ. هو يفتح اللينك ويختار باسورد بتاعه، وخلاص.</p><p class="hint">الكود بيشتغل مرة واحدة. لو اتفتح ومكمّلش، اضغط "كود جديد" جنب اسمه.</p></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تشيل حد</h3>'+
-   '<p>امسح إيميله من الإعدادات. أول ما يتقفل حسابه (أو حتى قبل كده) مش هيقدر يقرأ أي حاجة.</p></div>';
+   '<p>امسح اسمه من الإعدادات. أول ما يتشال مش هيقدر يقرأ أي حاجة، حتى لو لسه معاه الباسورد.</p></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">ملاحظات مهمة</h3>'+
    '<p>• الصور بتتصغر تلقائيًا قبل الرفع عشان توفّر مساحة. صورة كبيرة + صغيرة للصنف بتاخد حوالي ٣٠٠ كيلوبايت.</p>'+
    '<p>• خطة Firebase المجانية كفاية جدًا لكتالوج بالحجم ده (٥٠ ألف قراءة في اليوم و١ جيجا تخزين).</p>'+
-   '<p>• لو غيّرت إيميل الأدمن، لازم تحدّث القواعد في Firebase.</p></div>';
+   '<p>• لو غيّرت اسم مستخدم صاحب الكتالوج، لازم تحدّث القواعد في Firebase.</p></div>';
   h+='</div>';
   return h;
 }
@@ -554,16 +698,116 @@ document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-a]');
   if(!t) return;
   const a=t.dataset.a;
+  const EDIT_ONLY=['new','edit','del','addfield','delfield','movefield','newfield','import','move'];
+  const MANAGE_ONLY=['addmember','invite','setrole','blockmember','unblockmember','rmmember'];
+  if(EDIT_ONLY.indexOf(a)>=0&&!canEdit()) return toast('مش مسموح لك بالتعديل');
+  if(MANAGE_ONLY.indexOf(a)>=0&&!canManage()) return toast('مش مسموح لك بإدارة الأعضاء');
   const nav=r=>{location.hash=r==='list'?'#/':'#/'+r;};
   if(a==='authmode'){S.authMode=S.authMode==='up'?'in':'up';S.authErr='';render();}
+  else if(a==='goinvite'){S.inviteCode='';S.inviteDoc=null;S.inviteErr='';location.hash='#/invite';render();}
+  else if(a==='tologin'){S.inviteState='';S.inviteDoc=null;S.inviteCode='';S.inviteErr='';location.hash='#/';render();}
+  else if(a==='useinvite'){
+    let v=String((document.getElementById('icode')||{}).value||'').trim();
+    const i=v.indexOf('#/invite/');
+    if(i>=0) v=v.slice(i+9);
+    v=v.replace(/[?#].*$/,'').trim();
+    if(!v) return toast('الصق الكود الأول');
+    S.inviteCode='';location.hash='#/invite/'+v;
+  }
+  else if(a==='doinvite'){await doInvite();}
+  else if(a==='chpass'){
+    const cur=(document.getElementById('curpass')||{}).value||'';
+    const np=(document.getElementById('newpass')||{}).value||'';
+    const np2=(document.getElementById('newpass2')||{}).value||'';
+    S.accMsg='';S.accErr=false;
+    if(!cur){S.accMsg='اكتب الباسورد الحالي';S.accErr=true;render();return;}
+    if(np.length<6){S.accMsg='الباسورد الجديد لازم ٦ حروف على الأقل';S.accErr=true;render();return;}
+    if(np!==np2){S.accMsg='الباسوردين الجدد مش زي بعض';S.accErr=true;render();return;}
+    try{
+      await reauthenticateWithCredential(S.user,EmailAuthProvider.credential(norm(S.user.email),cur));
+      await updatePassword(S.user,np);
+      S.accMsg='اتغير. استخدم الباسورد الجديد في الدخول بعد كده.';S.accErr=false;
+    }catch(err){
+      S.accErr=true;
+      S.accMsg=(err.code==='auth/wrong-password'||err.code==='auth/invalid-credential')?'الباسورد الحالي غلط'
+        :(err.code==='auth/requires-recent-login')?'سجّل خروج وادخل تاني وجرب'
+        :(err.code==='auth/weak-password')?'الباسورد الجديد ضعيف'
+        :'مش قادر أغيّر الباسورد دلوقتي، جرب تاني';
+    }
+    render();
+  }
+  else if(a==='chuser'){
+    const nu=norm((document.getElementById('newuname')||{}).value||'');
+    const cp=(document.getElementById('unamepass')||{}).value||'';
+    S.accMsg='';S.accErr=false;
+    if(!userOk(nu)){S.accMsg='الاسم لازم حروف إنجليزي أو أرقام، ٣ حروف على الأقل';S.accErr=true;render();return;}
+    if(nu===emailToUser(S.user.email)){S.accMsg='ده نفس اسمك الحالي';S.accErr=true;render();return;}
+    if(!cp){S.accMsg='اكتب الباسورد الحالي';S.accErr=true;render();return;}
+    showConfirm('تغيير اسم المستخدم لـ '+nu+'؟',(isAdmin()?'إنت الأدمن: بعد التغيير لازم تنشر القواعد الجديدة من دليل التركيب وإلا مش هتقدر تدخل.':'بعد التغيير ادخل بالاسم الجديد.'),async()=>{
+      const oldEmail=norm(S.user.email), newEmail=nu+'@'+USER_DOMAIN;
+      try{
+        await reauthenticateWithCredential(S.user,EmailAuthProvider.credential(oldEmail,cp));
+        const oldSnap=await getDoc(doc(S.db,'members',oldEmail));
+        const data=oldSnap.exists()?oldSnap.data():{};
+        const prev=((data.prevUsernames)||[]).concat([{u:emailToUser(oldEmail),at:Date.now()}]);
+        await updateEmail(S.user,newEmail);
+        await setDoc(doc(S.db,'members',newEmail),{...data,email:newEmail,username:nu,prevUsernames:prev,blocked:!!data.blocked,role:data.role||'view'});
+        if(oldSnap.exists()){try{await deleteDoc(doc(S.db,'members',oldEmail));}catch(e){console.warn('oldmember',e.code);}}
+        if(isAdmin()){S.cfg.adminUser=nu;try{localStorage.setItem('scrubs_admin_v1',nu);}catch(e){}}
+        S.me=null;
+        toast('اتغير الاسم',3500);
+        await checkAccess();
+      }catch(err){
+        S.accErr=true;
+        S.accMsg=(err.code==='auth/wrong-password'||err.code==='auth/invalid-credential')?'الباسورد الحالي غلط'
+          :(err.code==='auth/email-already-in-use')?'الاسم ده مستخدم قبل كده'
+          :(err.code==='auth/requires-recent-login')?'سجّل خروج وادخل تاني وجرب'
+          :(err.code==='permission-denied')?'اتغير الاسم، بس مش قادر أحدّث سجل الأعضاء. كلّم نل.'
+          :'مش قادر أغيّر الاسم دلوقتي';
+        render();
+      }
+    },'غيّره');
+  }
+  else if(a==='setrole'){
+    const mid=norm(t.dataset.e);
+    const sel=document.querySelector('[data-role-for="'+mid+'"]');
+    const role=sel?sel.value:'view';
+    if(mid===norm(S.user.email)) return toast('مش تقدر تغيّر صلاحيتك إنت');
+    try{await updateDoc(doc(S.db,'members',mid),{role:role,roleAt:serverTimestamp()});toast('الصلاحية اتغيرت');render();}
+    catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
+  }
+  else if(a==='blockmember'){
+    const mid=norm(t.dataset.e);
+    showConfirm('توقف وصول '+emailToUser(mid)+'؟','مش هيقدر يقرأ أو يعدّل أي حاجة، وهيتقفل على طول.',async()=>{
+      try{await updateDoc(doc(S.db,'members',mid),{blocked:true,blockedAt:serverTimestamp()});toast('اتوقف');render();}
+      catch(err){toast('مش قادر');}
+    },'أوقف');
+  }
+  else if(a==='unblockmember'){
+    const mid=norm(t.dataset.e);
+    try{await updateDoc(doc(S.db,'members',mid),{blocked:false,blockedAt:null});toast('رجع الوصول');render();}
+    catch(err){toast('مش قادر');}
+  }
+  else if(a==='invite'){
+    const mid=norm(t.dataset.e)||'';
+    const u=norm(t.dataset.u)||emailToUser(mid);
+    const ae=mid.indexOf('@')>=0?mid:(u+'@'+USER_DOMAIN);
+    try{
+      const code=newInviteCode();
+      await setDoc(doc(S.db,'invites',code),{code:code,username:u,authEmail:ae,spent:false,registered:false,ts:Date.now(),createdAt:serverTimestamp(),createdBy:S.user.email});
+      S.inviteLink=invitePath()+code;
+      copyText(S.inviteLink);toast('كود جديد اتنسخ — ابعتهوله',4000);render();
+    }catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
+  }
+  else if(a==='copyinvite'){copyText(S.inviteLink||'');toast('اتنسخ');}
   else if(a==='login'){doLogin();}
-  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.authorized=false;S.draft=null;S.editing=false;unsubAll();location.hash='#/';render();}
+  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.authorized=false;S.draft=null;S.editing=false;unsubAll();location.hash='#/';render();}
 
   else if(a==='copyrules'||a==='copyrules2'){
     let txt='';
     const box=document.getElementById('rulesbox');
     if(box) txt=box.textContent;
-    if(!txt) txt=rulesText(norm(S.cfg.adminEmail||S.user.email));
+    if(!txt) txt=rulesText(adminEmail()||norm(S.user.email));
     if(a==='copyrules2'){showConfirm('قواعد الأمان',txt,()=>{},'تمام');const sh=document.querySelector('#mask .sheet');if(sh){sh.innerHTML='<h3>قواعد الأمان</h3><pre class="rules">'+esc(txt)+'</pre><div style="height:8px"></div><button class="btn wide" data-a="copyrules3">📋 انسخ</button><div style="height:8px"></div><button class="btn ghost wide" data-a="confirmno">قفل</button>';}}
     else copyText(txt);
   }
@@ -604,13 +848,26 @@ document.addEventListener('click',async ev=>{
   else if(a==='export'){exportJson();}
   else if(a==='addmember'){
     const el=document.getElementById('newmember');
-    const e=norm(el?el.value:'');
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast('اكتب إيميل صح');
-    try{await setDoc(doc(S.db,'members',e),{email:e,addedAt:serverTimestamp(),addedBy:S.user.email});toast('اتضاف');el.value='';render();}
-    catch(err){toast('مش قادر أضيف: '+err.code);}
+    const u=norm(el?el.value:'');
+    if(!userOk(u)) return toast('اكتب اسم مستخدم صح: حروف إنجليزي أو أرقام، ٣ حروف على الأقل');
+    if((S.members||[]).some(m=>norm(m.username||emailToUser(m.email||m.id))===u)) return toast('الاسم ده مضاف قبل كده');
+    const ae=u+'@'+USER_DOMAIN;
+    const roleEl=document.getElementById('newrole');
+    const role=roleEl?roleEl.value:'edit';
+    try{
+      await setDoc(doc(S.db,'members',ae),{email:ae,username:u,role:role,blocked:false,addedAt:serverTimestamp(),addedBy:S.user.email});
+      const code=newInviteCode();
+      await setDoc(doc(S.db,'invites',code),{code:code,username:u,authEmail:ae,spent:false,registered:false,ts:Date.now(),createdAt:serverTimestamp(),createdBy:S.user.email});
+      S.inviteLink=invitePath()+code;
+      copyText(S.inviteLink);
+      toast('اتضاف — اتنسخ لينك الدعوة',4000);
+      if(el) el.value='';
+      render();
+    }catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
   }
   else if(a==='rmmember'){
     const e=t.dataset.e;
+    if(norm(e)===norm(S.user.email)) return toast('مش تقدر تمسح نفسك');
     showConfirm('تشيل '+e+'؟','مش هيقدر يشوف الكتالوج بعد كده.',async()=>{
       try{await deleteDoc(doc(S.db,'members',e));toast('اتشال');render();}catch(err){toast('مش قادر');}
     },'شيله');
@@ -678,30 +935,136 @@ document.addEventListener('change',ev=>{
   }
 });
 
-function authErrMsg(code){
+function authErrMsg(code,mode){
+  const BAD='البريد الإلكتروني أو كلمة المرور غلط';
+  if(mode!=='up'&&(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found'||code==='auth/invalid-email'||code==='auth/invalid-login-credentials'||code==='auth/missing-password'||code==='auth/missing-email')) return BAD;
+  if(code==='auth/invalid-email') return 'اسم المستخدم مش مكتوب صح';
+  if(code==='auth/email-already-in-use') return 'الاسم ده معمول له حساب قبل كده — اضغط "دخول" واكتب الباسورد بتاعك';
   const m={
-   'auth/invalid-credential':'الإيميل أو الباسورد غلط.',
-   'auth/wrong-password':'الباسورد غلط.',
-   'auth/user-not-found':'مفيش حساب بالإيميل ده. اضغط "اعمل حساب جديد".',
-   'auth/email-already-in-use':'الإيميل ده متسجل قبل كده. اضغط "دخول".',
-   'auth/weak-password':'الباسورد لازم ٦ حروف على الأقل.',
-   'auth/invalid-email':'الإيميل مش مكتوب صح.',
-   'auth/network-request-failed':'مفيش نت. اتأكد من الاتصال وجرب تاني.',
-   'auth/operation-not-allowed':'تسجيل الدخول بالإيميل مش مفعّل في Firebase. Authentication → Email/Password → Enable.',
-   'auth/too-many-requests':'محاولات كتير. استنى شوية وجرب تاني.'
+   'auth/weak-password':'الباسورد لازم ٦ حروف على الأقل',
+   'auth/network-request-failed':'مفيش نت. اتأكد من الاتصال وجرب تاني',
+   'auth/operation-not-allowed':'تسجيل الدخول مش مفعّل في Firebase',
+   'auth/too-many-requests':'محاولات كتير. استنى شوية وجرب تاني'
   };
-  return m[code]||('حصلت مشكلة: '+code);
+  if(!m[code]) console.warn('auth error:',code);
+  return m[code]||'حصلت مشكلة، جرب تاني';
 }
 
+
 async function doLogin(){
-  const e=norm(document.getElementById('email').value);
+  const raw=norm(document.getElementById('email').value);
   const p=document.getElementById('pass').value;
-  S.lastEmail=e; S.authErr='';
-  if(!e||!p){S.authErr='اكتب الإيميل والباسورد';render();return;}
+  const rb=document.getElementById('remember');
+  if(rb) S.remember=!!rb.checked;
+  S.lastEmail=raw; S.authErr='';
+  if(!raw||!p){S.authErr='اكتب اسم المستخدم والباسورد';render();return;}
+  const e=userToEmail(raw);
+  if(!e){S.authErr='اسم المستخدم حروف إنجليزي أو أرقام، ٣ حروف على الأقل';render();return;}
+  if(S.busy) return;
+  S.busy=true;
   try{
+    await setPersistence(S.auth,S.remember?browserLocalPersistence:browserSessionPersistence);
     if(S.authMode==='up') await createUserWithEmailAndPassword(S.auth,e,p);
     else await signInWithEmailAndPassword(S.auth,e,p);
-  }catch(err){S.authErr=authErrMsg(err.code);render();}
+    S.authErr='';
+  }catch(err){S.authErr=authErrMsg(err.code,S.authMode);render();}
+  finally{S.busy=false;}
+}
+
+/* ---------- invites ---------- */
+function newInviteCode(){
+  const A='abcdefghijkmnpqrstuvwxyz23456789';let out='';
+  try{const b=new Uint8Array(16);crypto.getRandomValues(b);for(let i=0;i<b.length;i++)out+=A[b[i]%32];}catch(e){out=(uid()+uid()).slice(0,16);}
+  return out;
+}
+function invitePath(){return location.origin+location.pathname+'#/invite/';}
+
+async function loadInvite(code){
+  if(!code||!S.db){S.inviteState='bad';render();return;}
+  try{
+    const snap=await getDoc(doc(S.db,'invites',code));
+    if(!snap.exists()){S.inviteDoc=null;S.inviteState='bad';render();return;}
+    const d=snap.data();
+    S.inviteDoc={id:snap.id,...d};
+    S.inviteState=d.registered?'registered':(d.spent?'spent':'ok');
+    render();
+    if(S.inviteState==='ok'){
+      try{await updateDoc(doc(S.db,'invites',code),{spent:true,spentAt:serverTimestamp()});}catch(e){console.warn('burn',e&&e.code);}
+    }
+  }catch(e){
+    console.warn('invite',e&&e.code);
+    S.inviteState=(e&&e.code==='permission-denied')?'denied':'bad';
+    render();
+  }
+}
+
+function viewInvite(){
+  const st=S.inviteState||'loading';
+  let inner='';
+  if(st==='loading'){inner='<div class="card pad"><div class="mini">لحظة…</div></div>';}
+  else if(st==='enter'){
+    inner='<div class="card pad"><div class="field"><label>الصق كود الدعوة أو اللينك</label><input id="icode" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="الصق هنا"></div>'+
+     '<button class="btn wide" data-a="useinvite">كمّل</button></div>'+
+     '<div style="height:10px"></div><button class="btn ghost wide" data-a="tologin">رجوع لشاشة الدخول</button>';
+  }
+  else if(st==='ok'&&S.inviteDoc){
+    const u=S.inviteDoc.username||emailToUser(S.inviteDoc.authEmail||'');
+    inner='<p class="mini" style="margin-bottom:12px">إنت مدعو باسم المستخدم <b dir="ltr">'+esc(u)+'</b>. اختار باسورد بتاعك إنت، وبعد كده تدخل على طول كل مرة.</p>'+
+     '<div class="card pad">'+
+     (S.inviteErr?'<div class="err">'+esc(S.inviteErr)+'</div>':'')+
+     (S.user?'<div class="hint" style="margin-bottom:10px">إنت مسجل دخول دلوقتي باسم <b dir="ltr">'+esc(emailToUser(S.user.email))+'</b>. لو مش إنت، سجّل خروج الأول.</div>':'')+
+     '<div class="field"><label>الباسورد الجديد</label><input id="ipass" type="password" dir="ltr" autocomplete="new-password"></div>'+
+     '<div class="field"><label>اكتب الباسورد تاني</label><input id="ipass2" type="password" dir="ltr" autocomplete="new-password"></div>'+
+     '<button class="btn wide" data-a="doinvite">خلّص التسجيل وادخل</button>'+
+     (S.user?'<div style="height:10px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>':'')+
+     '</div>'+
+     '<div class="hint" style="text-align:center;margin-top:14px">الباسورد ده بتاعك إنت ومحدش بيشوفه. لو نسيته، صاحب الكتالوج يبعتلك كود جديد.</div>';
+  }
+  else if(st==='spent'){
+    inner='<div class="card pad"><p>الكود ده اتفتح قبل كده ومحدش كمّل التسجيل، فبقى مقفول.</p><p class="hint">اطلب من نل يبعتلك كود دعوة جديد من الإعدادات.</p></div>'+
+     '<div style="height:10px"></div><button class="btn ghost wide" data-a="tologin">رجوع لشاشة الدخول</button>';
+  }
+  else if(st==='registered'){
+    inner='<div class="card pad"><p>الكود ده اتسجل بالفعل.</p><p class="hint">ادخل باسم المستخدم والباسورد بتاعك من شاشة الدخول.</p></div>'+
+     '<div style="height:10px"></div><button class="btn wide" data-a="tologin">شاشة الدخول</button>';
+  }
+  else if(st==='denied'){
+    inner='<div class="card pad"><p>مش قادر أقرأ الدعوة دلوقتي.</p><p class="hint">قواعد الأمان في Firebase محتاجة تتحدّث عشان الدعوات تشتغل. كلّم نل.</p></div>'+
+     '<div style="height:10px"></div><button class="btn ghost wide" data-a="tologin">رجوع لشاشة الدخول</button>';
+  }
+  else{
+    inner='<div class="card pad"><p>الكود ده مش موجود أو اتشال.</p><p class="hint">اطلب من نل لينك دعوة جديد من الإعدادات.</p></div>'+
+     '<div style="height:10px"></div><button class="btn ghost wide" data-a="tologin">رجوع لشاشة الدخول</button>';
+  }
+  return '<div class="wrap"><div class="loginbox"><div class="logo">🎟️</div><h1 style="font-size:20px;margin-bottom:12px">دعوة للكتالوج</h1>'+inner+'</div></div>';
+}
+
+async function doInvite(){
+  if(!S.inviteDoc||S.inviteState!=='ok'){S.inviteErr='الدعوة مش مفتوحة';render();return;}
+  const p1=(document.getElementById('ipass')||{}).value||'';
+  const p2=(document.getElementById('ipass2')||{}).value||'';
+  const email=norm(S.inviteDoc.authEmail||'');
+  S.inviteErr='';
+  if(p1.length<6){S.inviteErr='الباسورد لازم ٦ حروف على الأقل';render();return;}
+  if(p1!==p2){S.inviteErr='الباسوردين مش زي بعض';render();return;}
+  if(!email){S.inviteErr='الدعوة ناقصة بيانات';render();return;}
+  if(S.inviteBusy) return;
+  S.inviteBusy=true;
+  try{
+    if(S.user){try{await signOut(S.auth);}catch(e){}}
+    await setPersistence(S.auth,browserLocalPersistence);
+    await createUserWithEmailAndPassword(S.auth,email,p1);
+    try{await updateDoc(doc(S.db,'invites',S.inviteDoc.id),{registered:true,registeredAt:serverTimestamp()});}catch(e){console.warn('mark',e&&e.code);}
+    try{await updateDoc(doc(S.db,'members',email),{joinedAt:serverTimestamp()});}catch(e){console.warn('join',e&&e.code);}
+    toast('تم! أهلاً بيك',3000);
+    location.hash='#/';
+  }catch(err){
+    if(err.code==='auth/email-already-in-use'){
+      S.inviteErr='الاسم ده معمول له حساب قبل كده. ادخل بالباسورد بتاعك من شاشة الدخول.';
+      try{await updateDoc(doc(S.db,'invites',S.inviteDoc.id),{registered:true,registeredAt:serverTimestamp()});}catch(e){}
+    }else S.inviteErr=authErrMsg(err.code,'up');
+    render();
+  }finally{S.inviteBusy=false;}
 }
 
 /* ---------- writes ---------- */
@@ -832,6 +1195,8 @@ function parseHash(){
   if(h==='/fields') return {name:'fields'};
   if(h==='/settings') return {name:'settings'};
   if(h==='/guide') return {name:'guide'};
+  if(h==='/members') return {name:'members'};
+  if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
   return {name:'list'};
 }
 window.addEventListener('hashchange',()=>{
@@ -841,7 +1206,7 @@ window.addEventListener('hashchange',()=>{
 });
 
 function maybeBoot(){
-  if(S.cfg&&S.cfg.adminEmail&&!S.app){
+  if(S.cfg&&(S.cfg.adminUser||S.cfg.adminEmail)&&!S.app){
     try{boot();}catch(e){toast('إعدادات Firebase مش مظبوطة');}
   }
 }
