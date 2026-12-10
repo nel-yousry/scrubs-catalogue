@@ -327,6 +327,10 @@ applyTheme();
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* only ever put an image data URL or an https URL into a src attribute: a member with edit rights
+   must not be able to break out of the attribute and run script in another member's browser */
+const IMG_OK=/^data:image\/(png|jpe?g|webp|gif|svg\+xml);/i;
+function imgSrc(u){const v=String(u==null?'':u); if(!v) return ''; return (IMG_OK.test(v)||/^https:\/\//i.test(v))?v:'';}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const norm=e=>String(e||'').trim().toLowerCase();
 
@@ -615,11 +619,12 @@ function viewList(){
   }
   h+='<div class="wrap wide"><div class="grid">'+ps.map(p=>{
     const big=p.big&&p.big.u, small=p.small&&p.small.u;
+    const bigSafe=imgSrc(big), smallSafe=imgSrc(small);
     const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
     return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
       '<div class="imgs"><div class="inner">'+
-        (big?'<img class="big" src="'+big+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
-        (small?'<img class="lgobadge" style="width:'+logoW(p)+'%;left:'+logoPct(p).x+'%;top:'+logoPct(p).y+'%" src="'+small+'" alt="">':'')+
+        (bigSafe?'<img class="big" src="'+esc(bigSafe)+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
+        (smallSafe?'<img class="lgobadge" style="width:'+logoW(p)+'%;left:'+logoPct(p).x+'%;top:'+logoPct(p).y+'%" src="'+esc(smallSafe)+'" alt="">':'')+
       '</div></div>'+
       '<div class="body"><h3>'+esc(name)+'</h3>'+
       (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
@@ -657,7 +662,8 @@ function logoImg(d,cls){
   if(!s.u) return '';
   const p=logoPct(d);
   const ex=cls&&cls.indexOf('editbadge')>=0?';touch-action:none;cursor:grab':'';
-  return '<img class="lgobadge '+cls+'" style="width:'+logoW(d)+'%;left:'+p.x+'%;top:'+p.y+'%'+ex+'" src="'+s.u+'" alt="لوجو">';
+  const su=imgSrc(s.u); if(!su) return '';
+  return '<img class="lgobadge '+cls+'" style="width:'+logoW(d)+'%;left:'+p.x+'%;top:'+p.y+'%'+ex+'" src="'+esc(su)+'" alt="لوجو">';
 }
 function imgBox(which,label,defW){
   const d=S.draft, im=d[which]||{};
@@ -666,7 +672,7 @@ function imgBox(which,label,defW){
   if(!S.editing){
     if(isLogo) return '';
     return '<div class="imgbox clean"><div class="pvimg" style="width:'+w+'%">'+
-      (im.u?'<img class="pvbig" src="'+im.u+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
+      (imgSrc(im.u)?'<img class="pvbig" src="'+esc(imgSrc(im.u))+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
       logoImg(d,'')+
     '</div></div>';
   }
@@ -676,9 +682,9 @@ function imgBox(which,label,defW){
     ? '<div class="rng"><span class="mini">حجم اللوجو</span><input type="range" min="14" max="34" step="2" value="'+sw+'" data-rng="'+which+'"><span class="mini" style="width:38px;text-align:left">'+sw+'%</span></div>'
     : '<div class="rng"><span class="mini">حجم '+label+'</span><input type="range" min="20" max="100" step="5" value="'+w+'" data-rng="'+which+'"><span class="mini" style="width:38px;text-align:left">'+w+'%</span></div>';
   const preview = isLogo
-    ? (im.u?'<img src="'+im.u+'" style="width:'+pw+'%" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')
+    ? (imgSrc(im.u)?'<img src="'+esc(imgSrc(im.u))+'" style="width:'+pw+'%" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')
     : '<div class="pvimg" style="width:'+pw+'%">'+
-        (im.u?'<img class="pvbig" src="'+im.u+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
+        (imgSrc(im.u)?'<img class="pvbig" src="'+esc(imgSrc(im.u))+'" alt="">':'<div class="none">'+label+' — مفيش صورة لسه</div>')+
         logoImg(d,'editbadge')+
       '</div>';
   return '<div class="imgbox">'+
