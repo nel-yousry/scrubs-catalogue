@@ -294,7 +294,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <script type="module">
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updateEmail, updatePassword } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
@@ -322,7 +322,7 @@ const S={
  cfg:null, app:null, auth:null, db:null, user:null,
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
- filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
+ filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
@@ -384,7 +384,11 @@ function rulesText(email){
 "    }\n"+
 "    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }\n"+
 "    function canManage() { return roleOf() == 'manage'; }\n"+
-"    match /products/{id} { allow read: if isMember(); allow write: if canEdit(); }\n"+
+"    match /products/{id} {\n"+
+"      allow read: if isMember();\n"+
+"      allow write: if canEdit();\n"+
+"      match /versions/{vid} { allow read, write: if canEdit(); }\n"+
+"    }\n"+
 "    match /meta/{id} { allow read: if isMember(); allow write: if canEdit(); }\n"+
 "    match /members/{id} {\n"+
 "      allow get: if request.auth != null && (request.auth.token.email == id || canManage());\n"+
@@ -905,6 +909,7 @@ function fieldInput(f,v){
 function viewProduct(){
   const p=currentProduct();
   if(!p) return '<div class="wrap"><div class="empty"><div class="big">🤷</div>الصنف ده مش موجود (ممكن يكون اتمسح من جهاز تاني).<div style="height:12px"></div><button class="btn" data-a="go" data-r="list">رجوع للكتالوج</button></div></div>';
+  if(!S.editing&&S.versionsFor!==p.id){ loadVersions(p.id).then(()=>render()); }
   if(!S.draft||S.draft.id!==p.id){
     S.draft={id:p.id,v:{...(p.v||{})},big:{...(p.big||{})},small:{...(p.small||{})},order:p.order||0};
     S.dirty={};
@@ -966,6 +971,13 @@ function viewProduct(){
       body+='<div class="pv-kv"><span class="k">'+esc(f.label)+'</span><span class="v">'+esc(v)+'</span></div>';
     });
     h+=hero+(body?'<div class="card pad">'+body+'</div>':'<div class="card pad"><div class="mini">مفيش بيانات لسه.</div></div>');
+    if(canEdit()&&S.versions&&S.versions.length){
+      const uv=S.versions[0];
+      h+='<div class="card pad" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+
+        '<div style="flex:1;min-width:160px"><div style="font-weight:700;font-size:14px">فيه نسخة قديمة محفوظة</div>'+
+        '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
+        '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
+    }
     h+='<div style="margin-top:14px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
   h+='</div>';
@@ -1333,12 +1345,17 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
-  else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;}location.hash='#/';render();}
-  else if(a==='edit'){S.editing=true;S.draft=null;render();}
-  else if(a==='save'){await flushSave();S.editing=false;S.draft=null;toast('اتحفظ');render();}
+  else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
+  else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;render();}
+  else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
   else if(a==='new'){await newProduct();}
+  else if(a==='undo'){
+    const v=S.versions[0];
+    showConfirm('تراجع عن آخر تعديل','هترجع بيانات وصور الصنف زي ما كانت قبل تعديل '+fmtWhen(v&&v.at)+'. أي تعديل اتعمل بعد كده هيضيع.',undoLast,'رجّع');
+  }
   else if(a==='del'){
     showConfirm('مسح الصنف','الصنف هيتشال من الكتالوج لكل الناس. مش هيترجع.',async()=>{
+      await deleteVersions(S.route.id);
       try{await deleteDoc(doc(S.db,'products',S.route.id));}catch(e){toast('مش قادر أمسح');}
       S.editing=false;S.draft=null;location.hash='#/';render();
     },'امسح');
@@ -1638,12 +1655,78 @@ async function doInvite(){
 /* ---------- writes ---------- */
 function scheduleSave(){clearTimeout(S.saveTimer);S.saveTimer=setTimeout(flushSave,900);}
 
+function productSnapshot(p){
+  return {at:Date.now(),v:Object.assign({},(p&&p.v)||{}),
+    big:(p&&p.big)?Object.assign({},p.big):null,
+    small:(p&&p.small)?Object.assign({},p.small):null,
+    order:(p&&p.order)||0};
+}
+function versionsCol(id){return collection(S.db,'products',id,'versions');}
+function versionRef(id,vid){return doc(S.db,'products',id,'versions',vid);}
+async function ensureVersion(){
+  if(!S.draft||S.versionSaved) return;
+  S.versionSaved=true;
+  const p=S.products.find(x=>x.id===S.draft.id);
+  if(!p) return;
+  const snap=productSnapshot(p);
+  snap.by=(S.user&&S.user.email)||'';
+  snap.createdAt=serverTimestamp();
+  try{
+    await setDoc(doc(versionsCol(p.id)),snap);
+    await pruneVersions(p.id);
+  }catch(e){}
+}
+async function pruneVersions(id){
+  try{
+    const snap=await getDocs(query(versionsCol(id),orderBy('at','desc')));
+    const rows=snap.docs||[];
+    for(let i=3;i<rows.length;i++){ try{await deleteDoc(versionRef(id,rows[i].id));}catch(e){} }
+  }catch(e){}
+}
+async function loadVersions(id){
+  S.versions=[]; S.versionsFor=id;
+  try{
+    const snap=await getDocs(query(versionsCol(id),orderBy('at','desc'),limit(3)));
+    S.versions=(snap.docs||[]).map(d=>Object.assign({id:d.id},d.data()));
+  }catch(e){ S.versions=[]; }
+}
+async function deleteVersions(id){
+  try{
+    const snap=await getDocs(query(versionsCol(id)));
+    const rows=snap.docs||[];
+    for(let i=0;i<rows.length;i++){ try{await deleteDoc(versionRef(id,rows[i].id));}catch(e){} }
+  }catch(e){}
+}
+async function undoLast(){
+  const p=currentProduct(), v=S.versions[0];
+  if(!p||!v) return;
+  try{
+    await setDoc(doc(S.db,'products',p.id),{v:v.v||{},big:v.big||null,small:v.small||null,order:v.order||0,
+      updatedAt:serverTimestamp(),by:(S.user&&S.user.email)||''});
+    await deleteDoc(versionRef(p.id,v.id));
+    S.editing=false; S.draft=null; S.versionSaved=false;
+    await loadVersions(p.id);
+    toast('رجعت النسخة السابقة');
+    render();
+  }catch(e){ toast('مش قادر أرجّع: '+(e.code||e.message)); }
+}
+function fmtWhen(ts){
+  if(!ts) return '';
+  const d=new Date(ts), now=new Date();
+  let t='';
+  try{ t=d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}); }catch(e){ t=d.toTimeString().slice(0,5); }
+  if(d.toDateString()===now.toDateString()) return t;
+  let dd='';
+  try{ dd=d.toLocaleDateString('ar-EG',{day:'numeric',month:'short'}); }catch(e){ dd=d.toISOString().slice(0,10); }
+  return dd+' '+t;
+}
 async function flushSave(){
   clearTimeout(S.saveTimer);
   if(!S.draft||!Object.keys(S.dirty).length) return;
   const id=S.draft.id, patch={v:{},updatedAt:serverTimestamp(),by:S.user.email};
   Object.keys(S.dirty).forEach(k=>patch.v[k]=S.draft.v[k]||'');
   S.dirty={};
+  await ensureVersion();
   const lp=S.products.find(x=>x.id===id); if(lp) lp.v=Object.assign({},lp.v,patch.v);
   try{await setDoc(doc(S.db,'products',id),patch,{merge:true});}
   catch(e){toast('مش قادر أحفظ: '+(e.code||e.message));}
@@ -1653,11 +1736,13 @@ async function saveLogoPos(){
   if(!S.draft||!S.draft.small) return;
   const pp=logoPct(S.draft), sn=logoSnap(S.draft);
   const pos={x:pp.x,y:pp.y,snap:{x:sn.x||null,y:sn.y||null}};
+  await ensureVersion();
   try{await setDoc(doc(S.db,'products',S.draft.id),{small:{pos:pos}},{merge:true});}catch(e){ toast('مش قادر أحفظ مكان اللوجو'); }
 }
 async function saveImg(w){
   if(!S.draft) return;
   const v=S.draft[w]||{};
+  await ensureVersion();
   try{await setDoc(doc(S.db,'products',S.draft.id),{[w]:{w:v.w}},{merge:true});}catch(e){}
 }
 
@@ -1874,6 +1959,7 @@ async function saveImage(which,data){
   if(total()>1048576-50000) throw Object.assign(new Error('too big'),{code:'doc-too-big'});
   const payload={}; payload[which]=mine; payload.updatedAt=serverTimestamp();
   if(theirs&&theirsBase&&theirs.u!==theirsBase.u) payload[otherKey]=theirs;
+  await ensureVersion();
   await setDoc(doc(S.db,'products',S.draft.id),payload,{merge:true});
   S.draft[which]=mine;
   if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
