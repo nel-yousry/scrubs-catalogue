@@ -27,6 +27,8 @@ a{color:#0f6d68}
 .search .sc.on .cc{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #14181a}
 .search .ic{position:absolute;inset-inline-end:12px;top:11px;color:#9aa7ae}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.colourpanel{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 2px}
+.colourpanel .chip{padding:5px 10px;font-size:12.5px}
 .chips::-webkit-scrollbar{display:none}
 .chip{white-space:nowrap;border:1px solid #ddd7cc;background:#fff;color:#3c4a52;border-radius:999px;padding:5px 12px;font-size:13px;font-family:inherit}
 .chip.on{background:#0f4c5c;border-color:#0f4c5c;color:#fff}
@@ -627,7 +629,7 @@ function viewList(){
       '<button class="sc '+(S.filter.colour?'on':'')+'" data-a="colourtoggle" aria-label="فلترة بالألوان"><span class="cc"></span></button>'+
       '<span class="ic">🔍</span>'+
     '</div>'+
-    ((S.filter.colourOpen||S.filter.colour)?'<div class="chips" style="padding-top:0">'+
+    ((S.filter.colourOpen||S.filter.colour)?'<div class="colourpanel">'+
       '<button class="chip '+(S.filter.colour?'':'on')+'" data-a="fcolour" data-v="">كل الألوان</button>'+
       catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(S.trCol?c.ar:c.v)+'</button>').join('')+
     '</div>':'')+
