@@ -775,23 +775,22 @@ function imgBox(which,label,defW){
 function splitList(v){return String(v||'').split(/[،,]/).map(x=>x.trim()).filter(Boolean);}
 function joinList(a){return a.join('، ');}
 const COLOUR_PAL=[
- ['Black','بلاك','#111111',['blk']],['True Black','ترو بلاك','#0b0b0b',['true black']],['White','وايت','#ffffff',['wht']],
- ['Navy','نيفي','#1b2a4a',['navy','navy blue']],['True Navy','ترو نيفي','#14243d',['true navy']],['Heather Navy','هيذر نيفي','#3a4a63',['heather navy']],
+ ['Black','بلاك','#111111',['blk','black']],['True Black','ترو بلاك','#0b0b0b',['true black']],['White','وايت','#ffffff',['wht','white']],
+ ['Navy','نيفي','#1b2a4a',['navy blue','navy']],['True Navy','ترو نيفي','#14243d',['true navy']],['Heather Navy','هيذر نيفي','#3a4a63',['heather navy']],
  ['Royal Blue','رويال بلو','#1f4fd0',['royal blue']],['Sky Blue','سكاي بلو','#7fc4f0',['sky blue']],['Baby Blue','بيبي بلو','#a8d8ea',['baby blue']],
- ['Ceil Blue','سيل بلو','#4a90d9',['ceilblue','ceil blue','ceil blu','cellblue','cell blue']],['Heather Ceil Blue','هيذر سيل بلو','#7fa8cc',['heather ceil blue']],
+ ['Ceil Blue','سيل بلو','#4a90d9',['ceilblue','ceil blue','ceil blu','cellblue','cell blue','ciel blue']],['Heather Ceil Blue','هيذر سيل بلو','#7fa8cc',['heather ceil blue','heather ceilblue']],
  ['Blue Ice','بلو آيس','#cfe6f2',['blue ice']],['Teal','تيل','#17b3ac',[]],['Heather Teal','هيذر تيل','#5aa9a4',['heather teal']],['Turquoise','تركواز','#2ec4c9',[]],
  ['Mint','منت','#a8e0c8',[]],['Green','جرين','#2e8b3d',[]],['Hunter Green','هانتر جرين','#1c4a2e',['hunter green']],['Forest Green','فورست جرين','#1f4d2b',['forest green']],
  ['Olive','أوليف','#6b7f3a',[]],['Dark Olive','دارك أوليف','#4a5a26',['dark olive']],['Light Olive','لايت أوليف','#a3b06a',['light olive']],
  ['Heather Olive','هيذر أوليف','#8a9468',['heather olive']],['Spring Leaf','سبرينج ليف','#7fb04a',['spring leave','spring leaf']],['Moss','موس','#6b7a4a',[]],
  ['Wine','واين','#6b1f33',[]],['Rose Wine','روز واين','#b25a6a',['rose wine']],['Heather Wine','هيذر واين','#8a5a66',['heather wine']],
- ['Burgundy','برجندي','#7b1e1e',['burgandy']],['Red','ريد','#d3222a',[]],['Red Ocher','ريد أوكر','#a8461f',['red ocher']],['Rose','روز','#e08a9a',[]],
- ['Pink','بينك','#f2a0b5',[]],['Fuschia','فوشيا','#c9368f',['fuchsia']],['Melon','ميلون','#f79a7a',[]],['Heather Melon','هيذر ميلون','#e08a72',['heather melon']],
- ['Grape','جريب','#5b3a7e',[]],['Heather Grape','هيذر جريب','#7a5f96',['heather grape']],['Eggplant','إج بلانت','#3f2a44',['eggplant']],['Levander','لافندر','#b9a7d6',['lavender']],
+ ['Burgundy','برجندي','#7b1e1e',['burgandy']],['Red','ريد','#d3222a',[]],['Red Ocher','ريد أوكر','#a8461f',['red ocher','red ochre']],['Rose','روز','#e08a9a',[]],
+ ['Pink','بينك','#f2a0b5',[]],['Fuchsia','فوشيا','#c9368f',['fuschia']],['Melon','ميلون','#f79a7a',[]],['Heather Melon','هيذر ميلون','#e08a72',['heather melon']],
+ ['Grape','جريب','#5b3a7e',[]],['Heather Grape','هيذر جريب','#7a5f96',['heather grape']],['Eggplant','إيج بلانت','#3f2a44',['eggplant']],['Lavender','لافندر','#b9a7d6',['levander']],
  ['Yellow','يلو','#f2d022',[]],['Brown','براون','#6b4a2b',[]],['Coffee','كوفي','#5a3d2b',[]],['Cinnamon','سينامون','#a4613a',['cinnammon']],
- ['Galaxy','جالاكسي','#2b2f4a',[]],['Charcoal','تشاركول','#3a3d40',['charchol']],['Steal Gray','ستيل جراير','#8a8d90',['steel gray']],
- ['Gray','جراير','#808080',['grey']],['Heather Grey','هيذر جراير','#9a9a98',['heather gray']],['Silver','سيلفر','#c0c0c0',[]],
- ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean','كاريبيان','#1f9e8f',['carebbian']],['CRB','سي آر بي','#2f8f83',[]],['CHC','سي إتش سي','#4a4f55',[]],
- ['Simon','سايمون','',[]]
+ ['Galaxy','جالاكسي','#2b2f4a',[]],['Charcoal','تشاركول','#3a3d40',['charchol','chc','charcole']],['Steel Gray','ستيل جراي','#8a8d90',['steal gray','steel gray','steel grey']],
+ ['Gray','جراي','#808080',['grey','gray']],['Heather Gray','هيذر جراي','#9a9a98',['heather grey','heather gray']],['Silver','سيلفر','#c0c0c0',[]],
+ ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean Blue','كاريبيان بلو','#1f9e8f',['crb','caribbean','carebbian','caribbean blue']],['Simon','سايمون','',['simon']]
 ];
 const SIZE_PAL=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].concat(Array.from({length:13},(_,i)=>String(36+i)));
 const STD_LIST={colours:[],sizes:[]};
@@ -815,13 +814,16 @@ function delListVal(fid,v){
   const cur=splitList(S.draft.v[fid]).filter(c=>norm(c)!==norm(v));
   S.draft.v[fid]=joinList(cur); S.dirty[fid]=true; scheduleSave(); render();
 }
+function arNorm(v){return String(v||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').replace(/\s+/g,'');}
 function colourMatch(v){
   const t=norm(v); if(!t) return null;
+  const ta=arNorm(v);
   for(let i=0;i<COLOUR_PAL.length;i++){
     const c=COLOUR_PAL[i];
     if(norm(c[0])===t) return c;
     const al=c[3]||[];
     for(let k=0;k<al.length;k++) if(norm(al[k])===t) return c;
+    if(ta&&arNorm(c[1])===ta) return c;
   }
   return null;
 }
