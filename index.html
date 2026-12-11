@@ -20,7 +20,11 @@ a{color:#0f6d68}
 .bar h1{font-size:17px;flex:1;color:#0f4c5c}
 .bar .sub{font-size:11.5px;color:#7d8b93;margin-top:2px}
 .search{margin-top:8px;position:relative}
-.search input{width:100%;padding:11px 38px 11px 12px;border-radius:14px;border:1px solid #e2ddd3;background:#fff;font:inherit;font-size:15px}
+.search input{width:100%;padding:11px 40px 11px 74px;border-radius:14px;border:1px solid #e2ddd3;background:#fff;font:inherit;font-size:15px}
+.search .sx{position:absolute;inset-inline-start:8px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;padding:0;border-radius:50%;background:transparent;color:#8a949a;font-size:13px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.search .sc{position:absolute;inset-inline-end:36px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;padding:0;background:transparent;display:grid;place-items:center;cursor:pointer}
+.search .sc .cc{width:15px;height:15px;border-radius:50%;background:conic-gradient(#c0392b,#e67e22,#f1c40f,#27ae60,#2980b9,#8e44ad,#c0392b);box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px #d9d3c7}
+.search .sc.on .cc{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #14181a}
 .search .ic{position:absolute;inset-inline-end:12px;top:11px;color:#9aa7ae}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -166,7 +170,10 @@ body{color:var(--text)}
 .btn.danger{background:var(--danger);color:#fff;border-color:transparent}
 .chip{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-pill);font-size:12.5px;padding:7px 12px}
 .chip.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
-.search input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:var(--r-pill);padding:11px 38px 11px 14px}
+.search input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:var(--r-pill);padding:11px 40px 11px 74px}
+.search .sx{color:var(--muted)}
+.search .sc .cc{box-shadow:0 0 0 1.5px var(--surface),0 0 0 2.5px var(--line)}
+.search .sc.on .cc{box-shadow:0 0 0 1.5px var(--surface),0 0 0 3px var(--text)}
 .search .ic{color:var(--muted)}
 .tag{background:var(--surface2);color:var(--muted);border:1px solid var(--line);border-radius:var(--r-pill);font-size:11px;padding:3px 8px}
 .price{color:var(--text);font-weight:800;font-size:14.5px;font-variant-numeric:tabular-nums}
@@ -313,7 +320,7 @@ const S={
  cfg:null, app:null, auth:null, db:null, user:null,
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
- filter:{q:'',brand:'',gender:''}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
+ filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
@@ -588,18 +595,42 @@ function filtered(){
     const v=p.v||{};
     if(S.filter.brand&&v.brand!==S.filter.brand) return false;
     if(S.filter.gender&&v.gender!==S.filter.gender) return false;
+    if(S.filter.colour){
+      const want=norm(S.filter.colour);
+      const has=splitList(val(p,'colours')).some(x=>{const c=colourMatch(x);return norm(c?c[0]:x)===want;});
+      if(!has) return false;
+    }
     if(!q) return true;
     return Object.values(v).join(' ').toLowerCase().includes(q);
   });
 }
 
+function catalogueColours(){
+  const seen={},out=[];
+  (S.products||[]).forEach(p=>splitList(val(p,'colours')).forEach(x=>{
+    const c=colourMatch(x), key=norm(c?c[0]:x);
+    if(!key||seen[key]) return; seen[key]=1;
+    out.push({v:c?c[0]:x, ar:c?c[1]:x, hex:c?c[2]:''});
+  }));
+  out.sort((a,b)=>String(a.ar).localeCompare(String(b.ar),'ar'));
+  return out;
+}
 function viewList(){
   const ps=filtered();
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
     (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+'</div>'+
-    '<div class="search"><input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'"><span class="ic">🔍</span></div>'+
+    '<div class="search">'+
+      '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
+      (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
+      '<button class="sc '+(S.filter.colour?'on':'')+'" data-a="colourtoggle" aria-label="فلترة بالألوان"><span class="cc"></span></button>'+
+      '<span class="ic">🔍</span>'+
+    '</div>'+
+    ((S.filter.colourOpen||S.filter.colour)?'<div class="chips" style="padding-top:0">'+
+      '<button class="chip '+(S.filter.colour?'':'on')+'" data-a="fcolour" data-v="">كل الألوان</button>'+
+      catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(S.trCol?c.ar:c.v)+'</button>').join('')+
+    '</div>':'')+
     '<div class="chips">'+
       '<button class="chip '+(S.filter.brand?'':'on')+'" data-a="fbrand" data-v="">كل الماركات</button>'+
       brands.map(b=>'<button class="chip '+(S.filter.brand===b?'on':'')+'" data-a="fbrand" data-v="'+esc(b)+'">'+esc(b)+'</button>').join('')+
@@ -1326,9 +1357,12 @@ document.addEventListener('click',async ev=>{
     await setDoc(doc(S.db,'products',S.draft.id),{[w]:null},{merge:true});
     toast('اتمسحت');render();
   }
+  else if(a==='qclear'){S.filter.q='';render();}
+  else if(a==='colourtoggle'){S.filter.colourOpen=!S.filter.colourOpen;render();}
+  else if(a==='fcolour'){S.filter.colour=t.dataset.v;S.filter.colourOpen=true;render();}
   else if(a==='fbrand'){S.filter.brand=t.dataset.v;render();}
   else if(a==='fgender'){S.filter.gender=t.dataset.v;render();}
-  else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:''};render();}
+  else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false};render();}
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
   else if(a==='addmember'){
