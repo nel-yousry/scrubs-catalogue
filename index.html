@@ -1167,6 +1167,22 @@ function showConfirm(title,body,cb,yesLabel){
     '<button class="btn ghost" data-a="confirmno" style="flex:1">إلغاء</button></div></div>';
   document.body.appendChild(d);
 }
+function showChoice(title,bodyHtml,btns){
+  const d=document.createElement('div');
+  d.className='mask'; d.id='mask';
+  d.innerHTML='<div class="sheet"><h3>'+esc(title)+'</h3>'+
+    '<div style="font-size:13.5px;color:#5d6b73">'+bodyHtml+'</div>'+
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">'+
+      btns.map((b,i)=>'<button class="btn '+(b.ghost?'ghost':'')+'" data-ch="'+i+'">'+esc(b.label)+'</button>').join('')+
+    '</div></div>';
+  document.body.appendChild(d);
+  d.addEventListener('click',function(ev){
+    const t=ev.target.closest('[data-ch]'); if(!t) return;
+    const i=+t.dataset.ch, b=btns[i];
+    closeConfirm();
+    if(b&&b.cb) b.cb();
+  });
+}
 function closeConfirm(){const m=document.getElementById('mask');if(m)m.remove();confirmCb=null;}
 
 async function copyText(txt){
@@ -2362,27 +2378,110 @@ function exportJson(){
   toast('اتنزّل الملف في التنزيلات');
 }
 
+function normName(str){
+  let t=String(str||'');
+  t=t.replace(/\u0640/g,'');
+  t=t.replace(/[\u064B-\u0652\u0670]/g,'');
+  t=t.replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));
+  t=t.replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0));
+  t=t.toLowerCase();
+  t=t.replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').replace(/\u0624/g,'\u0648').replace(/\u0626/g,'\u064A');
+  t=t.split(/[\u2013\u2014\-|]/)[0];
+  t=t.replace(/[^\p{L}\p{N}\s]/gu,' ');
+  t=t.replace(/\s+/g,' ').trim();
+  return t;
+}
+function matchKeys(p){
+  const keys=[];
+  const v=(p&&p.v)||{};
+  const code=String(v.code||'').trim().toLowerCase();
+  if(code) keys.push('c:'+code);
+  const nm=normName(v.nameAr||v.nameEn);
+  if(nm){
+    keys.push('n:'+nm);
+    const br=normName(v.brand);
+    if(br&&nm.indexOf(br)===0){ const rest=nm.slice(br.length).trim(); if(rest) keys.push('n:'+rest); }
+  }
+  return keys;
+}
+function planImport(prods){
+  const byKey={};
+  (S.products||[]).forEach(p=>matchKeys(p).forEach(k=>{ if(!byKey[k]) byKey[k]=p; }));
+  return prods.map(raw=>{
+    const p=(raw&&raw.v)?raw:{v:raw};
+    let hit=null,how='';
+    const keys=matchKeys(p);
+    for(let i=0;i<keys.length;i++){ if(byKey[keys[i]]){ hit=byKey[keys[i]]; how=(keys[i].charAt(0)==='c'?'code':'name'); break; } }
+    return {src:p,hit,how};
+  });
+}
+async function doImportUpdate(plan,schema){
+  const batch=writeBatch(S.db);
+  let order=Math.max(0,...(S.products||[]).map(p=>p.order||0));
+  let upd=0,add=0,skipped=0;
+  plan.forEach(it=>{
+    const v=it.src.v||{};
+    if(it.hit){
+      const patch={v:{},updatedAt:serverTimestamp(),by:S.user.email};
+      let touched=false;
+      Object.keys(v).forEach(k=>{
+        if(it.how==='name'&&(k==='nameAr'||k==='nameEn')) return;
+        patch.v[k]=v[k]; touched=true;
+      });
+      if(it.src.big!==undefined){ patch.big=it.src.big; touched=true; }
+      if(it.src.small!==undefined){ patch.small=it.src.small; touched=true; }
+      if(!touched){ skipped++; return; }
+      batch.set(doc(S.db,'products',it.hit.id),patch,{merge:true});
+      upd++;
+    }else{
+      const ref=doc(collection(S.db,'products'));
+      order++;
+      batch.set(ref,{v:v,big:it.src.big||null,small:it.src.small||null,order,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),by:S.user.email});
+      add++;
+    }
+  });
+  try{
+    await batch.commit();
+    if(schema&&(!S.schema||!S.schema.length)) await setDoc(doc(S.db,'meta','schema'),{fields:schema,updatedAt:serverTimestamp()});
+    toast('اتحدّث '+upd+' · اتضاف '+add+(skipped?' · اتخطى '+skipped:''),5000);
+    location.hash='#/';
+  }catch(e){ toast('الاستيراد فشل: '+(e.code||e.message),5000); }
+}
+async function doImportAppend(prods,schema){
+  try{
+    const batch=writeBatch(S.db);
+    let order=Math.max(0,...(S.products||[]).map(p=>p.order||0));
+    prods.forEach(raw=>{
+      const p=(raw&&raw.v)?raw:{v:raw};
+      const ref=doc(collection(S.db,'products'));
+      order++;
+      batch.set(ref,{v:p.v||{},big:p.big||null,small:p.small||null,order,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),by:S.user.email});
+    });
+    if(schema&&(!S.schema||!S.schema.length)) batch.set(doc(S.db,'meta','schema'),{fields:schema,updatedAt:serverTimestamp()});
+    await batch.commit();
+    toast('تم استيراد '+prods.length+' صنف',3500);
+    location.hash='#/';
+  }catch(e){ toast('الاستيراد فشل: '+(e.code||e.message),4000); }
+}
 async function importJson(file){
   let data=null;
-  try{data=JSON.parse(await file.text());}catch(e){return toast('الملف مش مقروء (لازم يكون JSON)');}
+  try{ data=JSON.parse(await file.text()); }catch(e){ return toast('الملف مش مقروء (لازم يكون JSON)'); }
   const prods=Array.isArray(data&&data.products)?data.products:(Array.isArray(data)?data:null);
   if(!prods||!prods.length) return toast('مفيش أصناف في الملف');
-  showConfirm('استيراد '+prods.length+' صنف','هيتضافوا للكتالوج اللي موجود. لو نفس الأصناف موجودة قبل كده هتتكرر، وتقدر تمسح الزيادة.',async()=>{
-    try{
-      const batch=writeBatch(S.db);
-      let order=Math.max(0,...S.products.map(p=>p.order||0));
-      prods.forEach(p=>{
-        const ref=doc(collection(S.db,'products'));
-        order++;
-        batch.set(ref,{v:p.v||p,big:p.big||null,small:p.small||null,order,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),by:S.user.email});
-      });
-      if(data.schema&&Array.isArray(data.schema.fields)&&(!S.schema||!S.schema.length))
-        batch.set(doc(S.db,'meta','schema'),{fields:data.schema.fields,updatedAt:serverTimestamp()});
-      await batch.commit();
-      toast('تم استيراد '+prods.length+' صنف',3500);
-      location.hash='#/';
-    }catch(e){toast('الاستيراد فشل: '+(e.code||e.message),4000);}
-  },'استورد');
+  const schema=(data&&data.schema&&Array.isArray(data.schema.fields))?data.schema.fields:null;
+  const plan=planImport(prods);
+  const matched=plan.filter(x=>x.hit).length, fresh=plan.length-matched;
+  const body='<div style="display:flex;gap:10px;justify-content:space-between;text-align:center;margin:4px 0 10px">'+
+    '<div style="flex:1"><div style="font-weight:700;font-size:19px">'+plan.length+'</div><div class="mini">في الملف</div></div>'+
+    '<div style="flex:1"><div style="font-weight:700;font-size:19px">'+matched+'</div><div class="mini">موجود قبل كده</div></div>'+
+    '<div style="flex:1"><div style="font-weight:700;font-size:19px">'+fresh+'</div><div class="mini">جديد</div></div>'+
+  '</div>'+
+  '<div class="mini">التحديث بيغيّر الخانات اللي في الملف بس، وبيسيب الصور والوصف وترتيب الأصناف زي ما هما. المطابقة بالكود لو موجود، وإلا بالاسم بعد توحيده.</div>';
+  showChoice('استيراد '+plan.length+' صنف',body,[
+    {label:'حدّث الموجود ('+matched+') وأضف الجديد ('+fresh+')',cb:()=>doImportUpdate(plan,schema)},
+    {label:'ضيف الكل كأصناف جديدة ('+plan.length+')',ghost:true,cb:()=>doImportAppend(prods,schema)},
+    {label:'إلغاء',ghost:true}
+  ]);
 }
 
 /* ---------- router ---------- */
