@@ -1806,6 +1806,8 @@ async function compressFile(file,spec){
     throw Object.assign(new Error('canvas'),{code:'canvas',kind:kind,got:bytes.length,want:rd.want});
   } finally { try{img.done();}catch(e){} }
 }
+const IMG_BUDGET=700000;   /* chars of image data allowed in one product doc (1 MiB doc limit, base64) */
+function cleanObj(o){const r={};for(const k in o){if(o[k]!==undefined)r[k]=o[k];}return r;}
 async function shrinkDataUrl(u,target){
   if(!u) return null;
   const im=await imgFromUrl(u);
@@ -1819,34 +1821,28 @@ async function saveImage(which,data){
   const cur=S.draft[which]||{};
   const otherKey=which==='big'?'small':'big';
   const other=S.draft[otherKey]||null;
-  const entry={u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos};
-  const payload={};
-  payload[which]=entry;
-  payload.updatedAt=serverTimestamp();
-  let otherNext=other;
-  const bothChars=()=>entry.u.length+((otherNext&&otherNext.u)?otherNext.u.length:0);
-  if(bothChars()>980000&&other&&other.u){
-    try{
-      const shrunk=await shrinkDataUrl(other.u, otherKey==='big'?240*1024:120*1024);
-      if(shrunk&&shrunk.length<other.u.length) otherNext={u:shrunk,w:other.w,pos:other.pos};
-    }catch(e){}
+  let mine=cleanObj({u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos});
+  const theirsBase=(other&&other.u)?cleanObj({u:other.u,w:other.w,pos:other.pos}):null;
+  let theirs=theirsBase;
+  const total=()=>mine.u.length+((theirs&&theirs.u)?theirs.u.length:0);
+  const ladder=otherKey==='big'?[220*1024,150*1024,100*1024]:[90*1024,60*1024];
+  for(const t of ladder){
+    if(total()<=IMG_BUDGET) break;
+    if(!theirs||!theirs.u) break;
+    try{ const sh=await shrinkDataUrl(theirs.u,t); if(sh&&sh.length<theirs.u.length) theirs=cleanObj({u:sh,w:theirs.w,pos:theirs.pos}); }catch(e){ break; }
   }
-  if(otherNext&&otherNext!==other) payload[otherKey]=otherNext;
-  if(bothChars()>1040000) throw Object.assign(new Error('too big'),{code:'doc-too-big'});
+  for(const t of [220*1024,150*1024,100*1024]){
+    if(total()<=IMG_BUDGET) break;
+    try{ const sh=await shrinkDataUrl(mine.u,t); if(sh&&sh.length<mine.u.length) mine=cleanObj({u:sh,w:mine.w,pos:mine.pos}); }catch(e){ break; }
+  }
+  if(total()>1048576-50000) throw Object.assign(new Error('too big'),{code:'doc-too-big'});
+  const payload={}; payload[which]=mine; payload.updatedAt=serverTimestamp();
+  if(theirs&&theirsBase&&theirs.u!==theirsBase.u) payload[otherKey]=theirs;
   await setDoc(doc(S.db,'products',S.draft.id),payload,{merge:true});
-  S.draft[which]=entry;
-  if(payload[otherKey]) S.draft[otherKey]=otherNext;
-  toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
+  S.draft[which]=mine;
+  if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
+  toast('اتحفظت ('+Math.round(mine.u.length*0.75/1024)+' كيلو)');
   render();
-}
-function saveFailMsg(e,data){
-  const code=(e&&(e.code||e.name))||'';
-  const kb=Math.round(((data?data.length:0)*0.75)/1024);
-  if(code==='doc-too-big') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس مستند المنتج وصل للحد الأقصى في قاعدة البيانات. امسح الصورة التانية وارفعها تاني (هتتصغر) وبعدين ارفع دي.';
-  if(code==='permission-denied') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس صلاحيات حسابك مش سامحة بحفظ التعديل ده.';
-  if(code==='unavailable'||code==='deadline-exceeded'||code==='network-request-failed') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس الشبكة قطعت قبل الحفظ. جرّب تاني والنت شغال.';
-  if(code==='invalid-argument') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس قاعدة البيانات رفضت الحفظ. جرّب صورة أصغر.';
-  return 'الصورة اتقرت تمام ('+kb+' كيلو) بس مش قادر أحفظها. كود الخطأ: '+(code||'غير معروف')+'.';
 }
 function imgFailMsg(file,e){
   e=e||{};
@@ -1868,7 +1864,7 @@ async function handleImage(which,file){
   if(!S.draft||!file) return;
   if(file.size>IMG_MAX_BYTES){ toast('الصورة كبيرة أوي ('+Math.round(file.size/1048576)+' ميجا). أقصى حجم ٤٠ ميجا، جرّب صورة أصغر.',6000); return; }
   toast('بضغط الصورة…',4000);
-  const spec=which==='big'?{max:1500,q:0.78,target:300*1024}:{max:900,q:0.75,target:140*1024};
+  const spec=which==='big'?{max:1200,q:0.72,target:220*1024}:{max:800,q:0.7,target:80*1024};
   let data=null;
   try{ data=await compressFile(file,spec); }
   catch(e){ toast(imgFailMsg(file,e),9000); return; }
@@ -1877,7 +1873,7 @@ async function handleImage(which,file){
 }
 /* ---------- crop an uploaded image ---------- */
 const CROP={which:null,mode:null,corner:null,rect:null,px:0,py:0,start:null};
-function cropSpec(which){return which==='big'?{max:1500,q:0.78,target:300*1024}:{max:900,q:0.75,target:140*1024};}
+function cropSpec(which){return which==='big'?{max:1200,q:0.72,target:220*1024}:{max:800,q:0.7,target:80*1024};}
 function cropEl(){
   let c=document.getElementById('cropper');
   if(!c){
