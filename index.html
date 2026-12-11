@@ -322,7 +322,7 @@ const S={
  cfg:null, app:null, auth:null, db:null, user:null,
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
- filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
+ filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false
 };
@@ -511,6 +511,7 @@ function subscribeAll(){
 
 function render(){
   if(S.booting||S.retrying){app.innerHTML='<div class="wrap"><div class="empty">لحظة…</div></div>';return;}
+  setTimeout(syncUndoBtns,0);
   if(S.route.name==='invite'&&!S.authorized){
     const code=S.route.code||'';
     if(!code){S.inviteState='enter';}
@@ -914,6 +915,7 @@ function viewProduct(){
     S.draft={id:p.id,v:{...(p.v||{})},big:{...(p.big||{})},small:{...(p.small||{})},order:p.order||0};
     S.dirty={};
     S.fab=parseFab(S.draft.v.fabric);
+    histReset();
   }
   const d=S.draft, name=d.v.nameAr||d.v.nameEn||'صنف بدون اسم';
   let h='<div class="bar"><div class="top">'+
@@ -931,11 +933,16 @@ function viewProduct(){
       (S.schema||[]).map(f=>'<div class="field"><label>'+esc(f.label)+'</label>'+fieldInput(f,d.v[f.id]||'')+'</div>').join('')+
       '<button class="btn ghost wide" data-a="newfield">+ خانة جديدة لكل الأصناف</button>'+
     '</div>'+
-    '<div class="sec">أدوات</div><div class="card pad">'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-      '<button class="btn ghost sm" data-a="move" data-dir="-1">⬆️ فوق</button>'+
-      '<button class="btn ghost sm" data-a="move" data-dir="1">⬇️ تحت</button>'+
-      '<button class="btn danger sm" data-a="del" style="margin-inline-start:auto">امسح الصنف</button></div>'+
+    '<div class="sec">أدوات التعديل</div><div class="card pad">'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+      '<button class="btn ghost sm" data-a="sundo">↶ تراجع</button>'+
+      '<button class="btn ghost sm" data-a="sredo">↷ إعادة</button>'+
+      '<button class="btn ghost sm" data-a="exitdiscard" style="margin-inline-start:auto">خروج بدون تعديل</button>'+
+      '</div>'+
+      '<div class="hint" style="margin-top:8px">التراجع والإعادة دول بيخصّوا تغييراتك في الجلسة دي بس. للرجوع لنسخة محفوظة قبل كده، استخدم «تراجع عن آخر تعديل» من صفحة الصنف.</div>'+
+    '</div>'+
+    '<div class="sec">منطقة خطر</div><div class="card pad">'+
+      '<div style="display:flex;justify-content:flex-end"><button class="btn danger sm" data-a="del">امسح الصنف</button></div>'+
     '</div>';
   } else {
     let hero='<div class="card pad pv-hero">';
@@ -1346,7 +1353,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
-  else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;render();}
+  else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
   else if(a==='new'){await newProduct();}
   else if(a==='undo'){
@@ -1359,6 +1366,25 @@ document.addEventListener('click',async ev=>{
       try{await deleteDoc(doc(S.db,'products',S.route.id));}catch(e){toast('مش قادر أمسح');}
       S.editing=false;S.draft=null;location.hash='#/';render();
     },'امسح');
+  }
+  else if(a==='sundo'){ histApply(S.histI-1); }
+  else if(a==='sredo'){ histApply(S.histI+1); }
+  else if(a==='exitdiscard'){
+    const changed=S.hist.length>1&&S.histI>0;
+    if(!changed&&!Object.keys(S.dirty||{}).length){
+      S.editing=false; S.draft=null; S.dirty={}; S.versionsFor=''; render(); return;
+    }
+    showConfirm('خروج بدون تعديل','هيتم تجاهل كل اللي عملته في الجلسة دي، والصنف هيرجع زي ما كان قبل ما تبدأ.',async()=>{
+      try{
+        if(S.sessionSnap&&S.sessionVersionId){
+          await setDoc(doc(S.db,'products',S.sessionSnap.id||S.draft.id),{v:S.sessionSnap.v||{},big:S.sessionSnap.big||null,small:S.sessionSnap.small||null,order:S.sessionSnap.order||0,updatedAt:serverTimestamp(),by:(S.user&&S.user.email)||''});
+          try{ await deleteDoc(versionRef(S.draft.id,S.sessionVersionId)); }catch(e){}
+        }
+      }catch(e){ toast('مش قادر أرجّع: '+(e.code||e.message)); return; }
+      S.editing=false; S.draft=null; S.dirty={}; S.hist=[]; S.histI=-1; S.sessionSnap=null; S.sessionVersionId=null; S.versionsFor='';
+      toast('خرجت من غير ما تحفظ');
+      render();
+    },'اخرج');
   }
   else if(a==='move'){
     const dir=+t.dataset.dir, p=currentProduct(); if(!p) return;
@@ -1653,7 +1679,8 @@ async function doInvite(){
 }
 
 /* ---------- writes ---------- */
-function scheduleSave(){clearTimeout(S.saveTimer);S.saveTimer=setTimeout(flushSave,900);}
+function scheduleSave(){
+  histPush(false);clearTimeout(S.saveTimer);S.saveTimer=setTimeout(flushSave,900);}
 
 function productSnapshot(p){
   return {at:Date.now(),v:Object.assign({},(p&&p.v)||{}),
@@ -1671,8 +1698,11 @@ async function ensureVersion(){
   const snap=productSnapshot(p);
   snap.by=(S.user&&S.user.email)||'';
   snap.createdAt=serverTimestamp();
+  S.sessionSnap=snap;
   try{
-    await setDoc(doc(versionsCol(p.id)),snap);
+    const ref=doc(versionsCol(p.id));
+    S.sessionVersionId=ref.id||(ref.path?ref.path[ref.path.length-1]:null);
+    await setDoc(ref,snap);
     await pruneVersions(p.id);
   }catch(e){}
 }
@@ -1719,6 +1749,49 @@ function fmtWhen(ts){
   let dd='';
   try{ dd=d.toLocaleDateString('ar-EG',{day:'numeric',month:'short'}); }catch(e){ dd=d.toISOString().slice(0,10); }
   return dd+' '+t;
+}
+function draftSnap(){
+  if(!S.draft) return null;
+  return {v:Object.assign({},S.draft.v||{}),
+    big:S.draft.big?Object.assign({},S.draft.big):null,
+    small:S.draft.small?Object.assign({},S.draft.small):null,
+    order:S.draft.order||0};
+}
+function syncUndoBtns(){
+  try{
+    const u=document.querySelector('[data-a="sundo"]'), r=document.querySelector('[data-a="sredo"]');
+    if(u) u.disabled=!(S.histI>0);
+    if(r) r.disabled=!(S.histI<S.hist.length-1);
+  }catch(e){}
+}
+function histReset(){ S.hist=[]; S.histI=-1; S.histT=0; const d=draftSnap(); if(d){S.hist=[d];S.histI=0;} }
+function histPush(force){
+  if(!S.draft) return;
+  const now=Date.now();
+  if(!force&&now-S.histT<700) return;
+  const cur=draftSnap(); if(!cur) return;
+  S.histT=now;
+  const last=S.hist[S.histI];
+  if(last&&JSON.stringify(last)===JSON.stringify(cur)) return;
+  S.hist=S.hist.slice(0,S.histI+1);
+  S.hist.push(cur);
+  if(S.hist.length>60){ S.hist.shift(); }
+  S.histI=S.hist.length-1;
+  syncUndoBtns();
+}
+function histApply(i){
+  if(!S.draft||i<0||i>=S.hist.length||i===S.histI) return;
+  const sn=S.hist[i], d=S.draft;
+  d.v=Object.assign({},sn.v||{});
+  (S.schema||[]).forEach(f=>{ S.dirty[f.id]=true; });
+  d.big=sn.big?Object.assign({},sn.big):null;
+  d.small=sn.small?Object.assign({},sn.small):null;
+  S.histI=i;
+  (async()=>{
+    try{ await setDoc(doc(S.db,'products',d.id),{big:d.big,small:d.small},{merge:true}); }catch(e){}
+  })();
+  scheduleSave();
+  render();
 }
 async function flushSave(){
   clearTimeout(S.saveTimer);
@@ -1988,6 +2061,7 @@ async function handleImage(which,file){
   toast('بضغط الصورة…',4000);
   const spec=which==='big'?{max:1200,q:0.72,target:220*1024}:{max:800,q:0.7,target:80*1024};
   let data=null;
+  histPush(true);
   try{ data=await compressFile(file,spec); }
   catch(e){ toast(imgFailMsg(file,e),9000); return; }
   try{ await saveImage(which,data); }
