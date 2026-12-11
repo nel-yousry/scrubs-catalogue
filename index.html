@@ -1704,22 +1704,27 @@ function readViaReader(file){
    try two more read routes before calling it unreadable. */
 async function readAll(file){
   const want=(file&&file.size)||0;
-  let best=null,lastErr=null;
-  const take=b=>{if(b&&(!best||b.length>best.length))best=b;};
-  try{ take(await readViaReader(file)); }catch(e){ lastErr=e; }
+  const routes={};
+  let best=null;
+  const take=(name,b)=>{ routes[name]=b?b.length:'err'; if(b&&(!best||b.length>best.length))best=b; };
+  try{ take('reader',await readViaReader(file)); }catch(e){ routes.reader='err'; }
+  try{ take('arrayBuffer',new Uint8Array(await file.arrayBuffer())); }catch(e){ routes.arrayBuffer='err'; }
   if(!best||(want&&best.length<want)){
-    try{ take(new Uint8Array(await file.arrayBuffer())); }catch(e){ lastErr=lastErr||e; }
+    try{ take('slice',new Uint8Array(await file.slice(0,file.size).arrayBuffer())); }catch(e){ routes.slice='err'; }
+  }
+  if(!best||(want&&best.length<want)){
+    try{ take('blob',new Uint8Array(await new Blob([file]).arrayBuffer())); }catch(e){ routes.blob='err'; }
   }
   if(!best||(want&&best.length<want)){
     try{
       const u=URL.createObjectURL(file);
-      try{ take(new Uint8Array(await (await fetch(u)).arrayBuffer())); }finally{ try{URL.revokeObjectURL(u);}catch(e){} }
-    }catch(e){ lastErr=lastErr||e; }
+      try{ take('url',new Uint8Array(await (await fetch(u)).arrayBuffer())); }finally{ try{URL.revokeObjectURL(u);}catch(e){} }
+    }catch(e){ routes.url='err'; }
   }
   if(!best||!best.length){
-    throw Object.assign(new Error('read'),{code:'unreadable',got:best?best.length:0,want:want,err:(lastErr&&(lastErr.err||lastErr.code||lastErr.name))||''});
+    throw Object.assign(new Error('read'),{code:'unreadable',got:best?best.length:0,want:want,routes:routes});
   }
-  return {bytes:best,want:want};
+  return {bytes:best,want:want,routes:routes};
 }
 /* Try every route the browser offers, cheapest on memory first. */
 async function decodeBytes(bytes,target,kind){
@@ -1801,16 +1806,47 @@ async function compressFile(file,spec){
     throw Object.assign(new Error('canvas'),{code:'canvas',kind:kind,got:bytes.length,want:rd.want});
   } finally { try{img.done();}catch(e){} }
 }
+async function shrinkDataUrl(u,target){
+  if(!u) return null;
+  const im=await imgFromUrl(u);
+  const max=1500, sc=Math.min(1,max/Math.max(im.naturalWidth||1,im.naturalHeight||1));
+  const cv=canvasFor(Math.max(1,Math.round(im.naturalWidth*sc)),Math.max(1,Math.round(im.naturalHeight*sc)));
+  cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+  return encodeCanvas(cv,{max:max,q:0.7,target:target});
+}
 async function saveImage(which,data){
   if(!S.draft) return;
   const cur=S.draft[which]||{};
-  const other=which==='big'?S.draft.small:S.draft.big;
-  const otherBytes=other&&other.u?other.u.length*0.75:0;
-  if(otherBytes+data.length*0.75>820*1024) toast('الصورتين مع بعض أكبر من الحد المسموح، ممكن الصورة متتحفظش. جرّب صورة أصغر.',5000);
-  S.draft[which]={u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos};
-  await setDoc(doc(S.db,'products',S.draft.id),{[which]:S.draft[which],updatedAt:serverTimestamp()},{merge:true});
+  const otherKey=which==='big'?'small':'big';
+  const other=S.draft[otherKey]||null;
+  const entry={u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos};
+  const payload={};
+  payload[which]=entry;
+  payload.updatedAt=serverTimestamp();
+  let otherNext=other;
+  const bothChars=()=>entry.u.length+((otherNext&&otherNext.u)?otherNext.u.length:0);
+  if(bothChars()>980000&&other&&other.u){
+    try{
+      const shrunk=await shrinkDataUrl(other.u, otherKey==='big'?240*1024:120*1024);
+      if(shrunk&&shrunk.length<other.u.length) otherNext={u:shrunk,w:other.w,pos:other.pos};
+    }catch(e){}
+  }
+  if(otherNext&&otherNext!==other) payload[otherKey]=otherNext;
+  if(bothChars()>1040000) throw Object.assign(new Error('too big'),{code:'doc-too-big'});
+  await setDoc(doc(S.db,'products',S.draft.id),payload,{merge:true});
+  S.draft[which]=entry;
+  if(payload[otherKey]) S.draft[otherKey]=otherNext;
   toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
   render();
+}
+function saveFailMsg(e,data){
+  const code=(e&&(e.code||e.name))||'';
+  const kb=Math.round(((data?data.length:0)*0.75)/1024);
+  if(code==='doc-too-big') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس مستند المنتج وصل للحد الأقصى في قاعدة البيانات. امسح الصورة التانية وارفعها تاني (هتتصغر) وبعدين ارفع دي.';
+  if(code==='permission-denied') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس صلاحيات حسابك مش سامحة بحفظ التعديل ده.';
+  if(code==='unavailable'||code==='deadline-exceeded'||code==='network-request-failed') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس الشبكة قطعت قبل الحفظ. جرّب تاني والنت شغال.';
+  if(code==='invalid-argument') return 'الصورة اتقرت تمام ('+kb+' كيلو) بس قاعدة البيانات رفضت الحفظ. جرّب صورة أصغر.';
+  return 'الصورة اتقرت تمام ('+kb+' كيلو) بس مش قادر أحفظها. كود الخطأ: '+(code||'غير معروف')+'.';
 }
 function imgFailMsg(file,e){
   e=e||{};
@@ -1819,7 +1855,7 @@ function imgFailMsg(file,e){
   const sz=n=>{n=n||0;return n<1024?(n+' بايت'):(Math.max(1,Math.round(n/1024))+' كيلو');};
   if(kind==='empty'||(!got&&!want)) return 'الملف فاضي (صفر بايت). اختار صورة تانية.';
   if(e.code==='truncated') return 'الصورة ما وصلتش كاملة: وصلني '+sz(got)+' من '+sz(want)+'. جرّب تختارها من تطبيق «الملفات» بدل المعرض، أو نزّلها تاني وجرّب.';
-  if(e.code==='unreadable') return 'المتصفح مش قادر يقرا الملف ده من المكان اللي جاي منه ('+sz(want)+'). جرّب تختاره من تطبيق «الملفات» بدل المعرض.';
+  if(e.code==='unreadable'){const rt=e.routes||{};const r=['reader','arrayBuffer','slice','blob','url'].map(k=>rt[k]===undefined?'-':rt[k]).join('، ');return 'المتصفح مش قادر يقرا الملف ده من المكان اللي جاي منه ('+sz(want)+'). جرّب تختاره من تطبيق «الملفات» بدل المعرض. [وصل: '+r+']';}
   if(e.code==='timeout') return 'الصورة كبيرة ('+(Math.round(want/104857.6)/10)+' ميجا) والموبايل أخد وقت طويل في قراءتها. جرّب صورة أصغر.';
   if(e.code==='canvas') return 'الصورة كبيرة أوي على ذاكرة الموبايل. جرّب صورة أصغر.';
   if(kind==='heic') return 'الصورة بصيغة HEIC ('+sz(got)+') ومتصفحك مش قادر يقراها. من تطبيق الصور: اعمل مشاركة كـ JPG، أو صوّر بإعداد JPG.';
@@ -1832,13 +1868,13 @@ async function handleImage(which,file){
   if(!S.draft||!file) return;
   if(file.size>IMG_MAX_BYTES){ toast('الصورة كبيرة أوي ('+Math.round(file.size/1048576)+' ميجا). أقصى حجم ٤٠ ميجا، جرّب صورة أصغر.',6000); return; }
   toast('بضغط الصورة…',4000);
-  try{
-    const spec=which==='big'?{max:1500,q:0.78,target:300*1024}:{max:900,q:0.75,target:140*1024};
-    const data=await compressFile(file,spec);
-    await saveImage(which,data);
-  }catch(e){ toast(imgFailMsg(file,e),9000); }
+  const spec=which==='big'?{max:1500,q:0.78,target:300*1024}:{max:900,q:0.75,target:140*1024};
+  let data=null;
+  try{ data=await compressFile(file,spec); }
+  catch(e){ toast(imgFailMsg(file,e),9000); return; }
+  try{ await saveImage(which,data); }
+  catch(e){ toast(saveFailMsg(e,data),9000); }
 }
-
 /* ---------- crop an uploaded image ---------- */
 const CROP={which:null,mode:null,corner:null,rect:null,px:0,py:0,start:null};
 function cropSpec(which){return which==='big'?{max:1500,q:0.78,target:300*1024}:{max:900,q:0.75,target:140*1024};}
