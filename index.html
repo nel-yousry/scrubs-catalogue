@@ -1087,6 +1087,7 @@ function viewSettings(){
     '<div class="hint" style="margin-bottom:8px">نزّل ملف فيه كل الأصناف والخانات، أو استورد ملف (زي ملف المنتجات اللي جالك).</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
     '<button class="btn ghost sm" data-a="export">⬇️ نزّل نسخة</button>'+
+    '<button class="btn ghost sm" data-a="exportread">📖 نسخة مقروءة</button>'+
     '<label class="btn ghost sm">⬆️ استورد ملف<input type="file" accept=".json,application/json" data-import="1" style="display:none"></label>'+
     '</div></div>';
 
@@ -1410,6 +1411,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false};render();}
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
+  else if(a==='exportread'){exportReadable();}
   else if(a==='addmember'){
     const el=document.getElementById('newmember');
     const u=norm(el?el.value:'');
@@ -2270,6 +2272,83 @@ document.addEventListener('error',ev=>{
 },true);
 
 /* ---------- backup ---------- */
+function readableCss(){
+  return [
+  '*{box-sizing:border-box}',
+  'body{margin:0;padding:24px;background:#f6f5f2;color:#16181a;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;line-height:1.6}',
+  'header{max-width:900px;margin:0 auto 18px}',
+  'header h1{margin:0;font-size:26px}',
+  'header .sub{color:#6b7280;font-size:14px;margin-top:4px}',
+  '.p{max-width:900px;margin:0 auto 18px;background:#fff;border:1px solid #e6e2d8;border-radius:16px;overflow:hidden;display:flex;gap:0;page-break-inside:avoid}',
+  '.ph{flex:0 0 42%;background:#efeee9;display:flex;align-items:center;justify-content:center;min-height:220px}',
+  '.ph img{width:100%;height:100%;object-fit:cover;display:block}',
+  '.noimg{color:#9aa0a6;font-size:14px}',
+  '.info{flex:1;padding:16px 18px}',
+  '.info h2{margin:0 0 2px;font-size:19px}',
+  '.en{color:#6b7280;font-size:13px;margin-bottom:8px}',
+  '.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}',
+  '.price{font-weight:700;font-size:17px;margin-inline-start:auto}',
+  '.tag{background:#f1f0ec;border:1px solid #e2ddd3;border-radius:999px;padding:2px 9px;font-size:12px}',
+  '.row{display:flex;gap:8px;padding:5px 0;border-top:1px dashed #ece8df;font-size:13.5px}',
+  '.row .k{color:#6b7280;flex:0 0 32%}',
+  '.row .v{flex:1}',
+  '.cv{display:inline-flex;align-items:center;gap:5px;background:#f6f5f2;border:1px solid #e6e2d8;border-radius:999px;padding:1px 8px;font-size:12px;margin:0 3px 3px 0}',
+  '.cv i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}',
+  'footer{max-width:900px;margin:26px auto 0;color:#9aa0a6;font-size:12px;text-align:center}',
+  '@media print{body{background:#fff;padding:0}.p{border-color:#ddd;border-radius:0;margin-bottom:10px}header,footer{display:none}}',
+  '@media (max-width:640px){.p{flex-direction:column}.ph{flex:none;min-height:180px}}'
+  ].join('\n');
+}
+function readableHtml(){
+  const ps=(S.products||[]).slice().sort((a,b)=>(a.order||0)-(b.order||0));
+  let ds='';
+  try{ ds=new Date().toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'}); }catch(e){ ds=new Date().toISOString().slice(0,10); }
+  const chips=(p,fid)=>splitList(val(p,fid)).map(x=>{
+    if(fid==='colours'){
+      const hx=colourHex(x);
+      return '<span class="cv">'+(hx?'<i style="background:'+hx+'"></i>':'')+esc(colourName(x))+'</span>';
+    }
+    return '<span class="tag">'+esc(x)+'</span>';
+  }).join('');
+  let body='';
+  ps.forEach(p=>{
+    const img=(p.big&&p.big.u)?'<img src="'+p.big.u+'" alt="">':'<div class="noimg">مفيش صورة</div>';
+    let rows='';
+    (S.schema||[]).forEach(f=>{
+      if(['nameAr','nameEn','brand','price'].indexOf(f.id)>=0) return;
+      const v=val(p,f.id); if(!v) return;
+      const inner=(f.id==='colours'||f.id==='sizes')?chips(p,f.id):esc(v).replace(/\n/g,'<br>');
+      rows+='<div class="row"><span class="k">'+esc(f.label)+'</span><span class="v">'+inner+'</span></div>';
+    });
+    body+='<article class="p"><div class="ph">'+img+'</div><div class="info">'+
+      '<h2>'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف')+'</h2>'+
+      (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
+      '<div class="meta">'+
+        (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
+        (val(p,'gender')?'<span class="tag">'+esc(val(p,'gender'))+'</span>':'')+
+        (val(p,'price')?'<span class="price">'+esc(val(p,'price'))+' <small>جنيه</small></span>':'')+
+      '</div>'+rows+'</div></article>';
+  });
+  return '<!doctype html><html lang="ar-EG" dir="rtl"><head><meta charset="utf-8">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>كتالوج السكرابس — '+esc(ds)+'</title><style>'+readableCss()+'</style></head><body>'+
+    '<header><h1>كتالوج السكرابس</h1><div class="sub">'+ps.length+' صنف · '+esc(ds)+'</div></header>'+
+    body+
+    '<footer>ملف مقروء من كتالوج السكرابس — بيتفتح على أي موبايل من غير نت.</footer>'+
+    '</body></html>';
+}
+function exportReadable(){
+  try{
+    const html=readableHtml();
+    const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='scrubs-catalogue-readable-'+new Date().toISOString().slice(0,10)+'.html';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+    toast('اتنزّلت النسخة المقروءة في التنزيلات',3500);
+  }catch(e){ toast('مش قادر أطلع النسخة: '+(e.code||e.message),5000); }
+}
 function exportJson(){
   const data={app:'scrubs-catalogue',version:1,exportedAt:new Date().toISOString(),
     schema:{fields:S.schema},
