@@ -33,6 +33,7 @@ a{color:#0f6d68}
 .ohbody h3{font-size:13px;line-height:1.45;margin-bottom:2px}
 .ohb{font-size:11px;color:var(--muted);line-height:1.4}
 .ohp{font-size:13.5px;font-weight:700;margin-top:5px}
+.ohn{font-size:11px;color:var(--muted);line-height:1.55;margin-top:4px}
 #carecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
 #carecard p:last-child{margin-bottom:0}
 #guidecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
@@ -1168,7 +1169,7 @@ function viewMembers(){
 }
 
 /* ---------- guide ---------- */
-const OVERHEAD_ITEMS=[{"n":"مد هوس اوفر هيد يونيسكس","b":"مد هوس (MED HOUSE)","p":"325","img":"overhead-1.jpg"},{"n":"بوب كابس اوفر هد يونيسكس","b":"بوب كابس (Bob Caps)","p":"275","img":"overhead-2.jpg"},{"n":"اوفر هيد ساده","b":"","c":"أسود، كحلي","p":"150","img":""}];
+const OVERHEAD_ITEMS=[{"n":"مد هوس اوفر هيد يونيسكس","b":"مد هوس (MED HOUSE)","g":"يونيسكس","p":"325","img":"overhead-1.jpg"},{"n":"بوب كابس اوفر هد يونيسكس","b":"بوب كابس (Bob Caps)","g":"يونيسكس","p":"275","img":"overhead-2.jpg"},{"n":"اوفر هيد ساده","b":"","c":"أسود، كحلي","p":"150","img":""},{"n":"بوب كابس فيميل","b":"بوب كابس (Bob Caps)","g":"حريمي","d":"أحيانًا بيتستخدم يونيسكس، والفرق إن مقاسها أكبر عشان الشعر الطويل","p":"295","img":"overhead-3.jpg"}];
 function viewOverhead(){
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>قائمة الأوفر هيد</h1></div></div></div>';
   h+='<div class="wrap wide">';
@@ -1180,8 +1181,9 @@ function viewOverhead(){
         '<div class="ohimg">'+(it.img?'<img src="'+esc(it.img)+'" alt="" loading="lazy">':'<div class="ohph">مفيش صورة</div>')+'</div>'+
         '<div class="ohbody">'+
           '<h3>'+esc(it.n)+'</h3>'+
-          (it.b?'<div class="ohb">'+esc(it.b)+'</div>':'')+
+          ([it.b,it.g].filter(Boolean).length?'<div class="ohb">'+esc([it.b,it.g].filter(Boolean).join(' · '))+'</div>':'')+
           (it.c?'<div class="ohb">الألوان: '+esc(it.c)+'</div>':'')+
+          (it.d?'<div class="ohn">'+esc(it.d)+'</div>':'')+
           (it.p?'<div class="ohp">'+esc(it.p)+' جنيه</div>':'')+
         '</div>'+
       '</div>').join('')+'</div>';
