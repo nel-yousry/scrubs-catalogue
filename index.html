@@ -1696,12 +1696,12 @@ document.addEventListener('pointerdown',ev=>{
   cpkFired=false; cpkXY={x:ev.clientX,y:ev.clientY};
   clearTimeout(cpkT);
   const v=el.dataset.v;
-  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},1500);
+  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},750);
 },{passive:true});
 document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointermove',ev=>{
-  if(cpkXY&&(Math.abs(ev.clientX-cpkXY.x)>12||Math.abs(ev.clientY-cpkXY.y)>12)) clearTimeout(cpkT);
+  if(cpkXY&&(Math.abs(ev.clientX-cpkXY.x)>25||Math.abs(ev.clientY-cpkXY.y)>25)) clearTimeout(cpkT);
 },{passive:true});
 window.addEventListener('scroll',ev=>{
   if(!S.filter.colourOpen&&!S.filter.colour) return;
