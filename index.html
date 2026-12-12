@@ -677,7 +677,7 @@ function viewList(){
     (((S.filter.colourOpen||S.filter.colour)&&!S.filter.colourClosed)?'<div class="colourpanel">'+
       '<button class="chip '+(S.filter.colour?'':'on')+'" data-a="fcolour" data-v="">كل الألوان</button>'+
       '<button class="chip clang" data-a="collang" aria-label="تغيير لغة أسماء الألوان">'+(cl()==='ar'?'English':'عربي')+'</button>'+
-      catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(cl()==='ar'?(c.ar||c.v):c.v)+'</button>').join('')+
+      catalogueColours().filter(c=>c.hex).map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(cl()==='ar'?(c.ar||c.v):c.v)+'</button>').join('')+
     '</div>':'')+
     '<div class="chips">'+
       '<button class="chip '+(S.filter.brand?'':'on')+'" data-a="fbrand" data-v="">كل الماركات</button>'+
@@ -823,19 +823,19 @@ const COLOUR_PAL=[
  ['Black','بلاك','#111111',['blk','black']],['True Black','ترو بلاك','#0b0b0b',['true black']],['White','وايت','#ffffff',['wht','white']],
  ['Navy','نيفي','#1b2a4a',['navy blue','navy']],['True Navy','ترو نيفي','#14243d',['true navy']],['Heather Navy','هيذر نيفي','#3a4a63',['heather navy']],
  ['Royal Blue','رويال بلو','#1f4fd0',['royal blue']],['Sky Blue','سكاي بلو','#7fc4f0',['sky blue']],['Baby Blue','بيبي بلو','#a8d8ea',['baby blue']],
- ['Ceil Blue','سيل بلو','#4a90d9',['ceilblue','ceil blue','ceil blu','cellblue','cell blue','ciel blue']],['Heather Ceil Blue','هيذر سيل بلو','#7fa8cc',['heather ceil blue','heather ceilblue']],
+ ['Ceil Blue','سيل بلو','#5c9bd5',['ceilblue','ceil blue','ceil blu','cellblue','cell blue','ciel blue']],['Heather Ceil Blue','هيذر سيل بلو','#7fa8cc',['heather ceil blue','heather ceilblue']],
  ['Blue Ice','بلو آيس','#cfe6f2',['blue ice']],['Teal','تيل','#17b3ac',[]],['Heather Teal','هيذر تيل','#5aa9a4',['heather teal']],['Turquoise','تركواز','#2ec4c9',[]],
  ['Mint','منت','#a8e0c8',[]],['Green','جرين','#2e8b3d',[]],['Hunter Green','هانتر جرين','#1c4a2e',['hunter green']],['Forest Green','فورست جرين','#1f4d2b',['forest green']],
  ['Olive','أوليف','#6b7f3a',[]],['Dark Olive','دارك أوليف','#4a5a26',['dark olive']],['Light Olive','لايت أوليف','#a3b06a',['light olive']],
- ['Heather Olive','هيذر أوليف','#8a9468',['heather olive']],['Spring Leaf','سبرينج ليف','#7fb04a',['spring leave','spring leaf']],['Moss','موس','#6b7a4a',[]],
- ['Wine','واين','#6b1f33',[]],['Rose Wine','روز واين','#b25a6a',['rose wine']],['Heather Wine','هيذر واين','#8a5a66',['heather wine']],
- ['Burgundy','برجندي','#7b1e1e',['burgandy']],['Red','ريد','#d3222a',[]],['Red Ocher','ريد أوكر','#a8461f',['red ocher','red ochre']],['Rose','روز','#e08a9a',[]],
+ ['Heather Olive','هيذر أوليف','#8a9468',['heather olive']],['Spring Leaf','سبرينج ليف','#7fb04a',['spring leave','spring leaf']],['Moss','طحلبي','#6b7a4a',[]],
+ ['Wine','نبيتي','#6b1f33',[]],['Rose Wine','نبيتي وردي','#b25a6a',['rose wine']],['Heather Wine','هيذر نبيتي','#8a5a66',['heather wine']],
+ ['Burgundy','عنابي','#8a1b2a',['burgandy']],['Red','ريد','#d3222a',[]],['Red Ocher','ريد أوكر','#a8461f',['red ocher','red ochre']],['Rose','روز','#d4737f',[]],
  ['Pink','بينك','#f2a0b5',[]],['Fuchsia','فوشيا','#c9368f',['fuschia']],['Melon','ميلون','#f79a7a',[]],['Heather Melon','هيذر ميلون','#e08a72',['heather melon']],
- ['Grape','جريب','#5b3a7e',[]],['Heather Grape','هيذر جريب','#7a5f96',['heather grape']],['Eggplant','إيج بلانت','#3f2a44',['eggplant']],['Lavender','لافندر','#b9a7d6',['levander']],
- ['Yellow','يلو','#f2d022',[]],['Brown','براون','#6b4a2b',[]],['Coffee','كوفي','#5a3d2b',[]],['Cinnamon','سينامون','#a4613a',['cinnammon']],
- ['Galaxy','جالاكسي','#2b2f4a',[]],['Charcoal','تشاركول','#3a3d40',['charchol','chc','charcole']],['Steel Gray','ستيل جراي','#8a8d90',['steal gray','steel gray','steel grey']],
+ ['Grape','جريب','#5b3a7e',[]],['Heather Grape','هيذر جريب','#7a5f96',['heather grape']],['Eggplant','باذنجاني','#3f2a44',['eggplant']],['Lavender','لافندر','#b9a7d6',['levander']],
+ ['Yellow','يلو','#f2d022',[]],['Brown','براون','#6b4a2b',[]],['Coffee','كوفي','#5a3d2b',[]],['Cinnamon','قرفي','#a4613a',['cinnammon']],
+ ['Galaxy','جالاكسي','#332b55',[]],['Charcoal','تشاركول','#3a3d40',['charchol','chc','charcole']],['Steel Gray','ستيل جراي','#8a8d90',['steal gray','steel gray','steel grey']],
  ['Gray','جراي','#808080',['grey','gray']],['Heather Gray','هيذر جراي','#9a9a98',['heather grey','heather gray']],['Silver','سيلفر','#c0c0c0',[]],
- ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean Blue','كاريبيان بلو','#1f9e8f',['crb','caribbean','carebbian','caribbean blue']],['Simon','سايمون','',['simon']]
+ ['Dark Harbor','دارك هاربر','#2a3a3f',[]],['Caribbean Blue','كاريبيان بلو','#1596b4',['crb','caribbean','carebbian','caribbean blue']],['Simon','سايمون','',['simon']]
 ];
 const SIZE_PAL=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'].concat(Array.from({length:13},(_,i)=>String(36+i)));
 const STD_LIST={colours:[],sizes:[]};
