@@ -18,6 +18,13 @@ a{color:#0f6d68}
 .bar{position:sticky;top:0;z-index:20;background:rgba(242,239,233,.92);backdrop-filter:blur(10px);border-bottom:1px solid #e2ddd3;padding:10px 14px 8px}
 .bar .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gbtn{white-space:nowrap}
+.hbar{display:flex;align-items:center;gap:11px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);padding:13px 15px;margin:9px 0;cursor:pointer;font-family:inherit;font-size:15px;color:var(--text);text-align:start;-webkit-appearance:none;appearance:none}
+.hbar .hb-ico{flex:0 0 auto;width:34px;height:34px;border-radius:11px;background:var(--surface2);display:grid;place-items:center;font-size:16px;line-height:1}
+.hbar .hb-t{flex:1;font-weight:700}
+.hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
+.careposter{display:block;width:100%;height:auto;border-radius:14px}
+#carecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
+#carecard p:last-child{margin-bottom:0}
 #guidecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
 #guidecard p:last-child{margin-bottom:0}
 .glist{margin:0 0 12px;padding-inline-start:20px}
@@ -535,6 +542,7 @@ function render(){
   else if(S.route.name==='settings') body=viewSettings();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
+  else if(S.route.name==='care') body=viewCare();
   else body=viewList();
   app.innerHTML=body+tabs();
 }
@@ -635,8 +643,7 @@ function viewList(){
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
-    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
-    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+'</div>'+
+    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -656,6 +663,11 @@ function viewList(){
       genders.map(g=>'<button class="chip '+(S.filter.gender===g?'on':'')+'" data-a="fgender" data-v="'+esc(g)+'">'+esc(g)+'</button>').join('')+
     '</div>':'')+
     '</div>';
+
+  h+='<div class="wrap wide" style="padding-bottom:0">'+
+    '<button class="hbar" data-a="go" data-r="care"><span class="hb-ico">🧺</span><span class="hb-t">سياسة الغسيل</span><span class="hb-a">‹</span></button>'+
+    '<button class="hbar" data-a="go" data-r="client"><span class="hb-ico">🤝</span><span class="hb-t">التعامل مع العميل</span><span class="hb-a">‹</span></button>'+
+  '</div>';
 
   if(!ps.length){
     h+='<div class="wrap"><div class="empty"><div class="big">🧺</div>'+
@@ -1144,6 +1156,21 @@ function viewMembers(){
 }
 
 /* ---------- guide ---------- */
+const CARE_GUIDE="سياسة العناية والغسيل\n\nقبل أول استخدام: يُغسل قبل أول لبسة باستخدام الماء والخل للحفاظ على اللون لأطول فترة ممكنة.\n\nالغسيل: تُغسل على درجة حرارة منخفضة.\n\nالعكس أثناء الغسيل والنشر: يُغسل مقلوبًا على الوجه الداخلي، ويُنشر مقلوبًا أيضًا.\n\nنوع المسحوق: يفضل استخدام مسحوق غسيل جل.\n\nالغسيل منفردًا: يفضل غسله منفردًا، وعدم غسله مع أقمشة قطن أو بوليستر عالية الكثافة.\n\nباتّباع هذه الإرشادات، ستحافظ على جودة ولون السكراب لمدة أطول.";
+function viewCare(){
+  const blocks=CARE_GUIDE.split(/\n{2,}/);
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>العناية والغسيل</h1></div></div></div><div class="wrap">';
+  h+='<div class="card pad" id="carecard">';
+  h+='<img class="careposter" src="care-poster.jpg" alt="سياسة العناية والغسيل">';
+  blocks.forEach((b,i)=>{
+    if(i===0){ h+='<h3 style="font-size:16px;margin:14px 0 10px">'+esc(b)+'</h3>'; return; }
+    const m=/^([^:]{1,42}):\s*(.+)$/.exec(b);
+    if(m){ h+='<p><strong>'+esc(m[1])+':</strong> '+esc(m[2])+'</p>'; return; }
+    h+='<p>'+esc(b)+'</p>';
+  });
+  h+='</div></div>';
+  return h;
+}
 const CLIENT_GUIDE="إزاي نبيع للعميل بطريقة صح\n\nأول ما العميل يدخل الفرع، المفروض أعمل Eye Contact (تواصل بالعين) مع ابتسامة بسيطة، وبعدها أعمل Greeting وأرحب بالعميل.\n\nبعد كده أسيب له مساحة حوالي دقيقة يتفرج على المنتجات براحة، وبعدها أعمل Follow-up وأقول:\n\n\"حضرتك محتاج حاجة معينة؟ أنا موجود مع حضرتك لو محتاج أي مساعدة.\"\n\nأديله فرصة يتفرج ويحدد هو بيدور على إيه، سواء لون معين أو خامة أو موديل.\n\nالقاعدة الأساسية في البيع:\nالعميل يتكلم 80% وأنا أتكلم 20%.\n\nيعني أسمع أكتر ما أتكلم، وأسأل أسئلة تساعدني أفهم احتياجه:\n\n- حضرتك بتدور على نوع خامة معين؟\n- في لون معين في بالك؟\n- بتحب خامة ما تحتاجش كوي كتير؟\n\nمن خلال إجابات العميل أقدر أحدد هو محتاج إيه، وأرشح له المنتج المناسب حسب:\n\n- ذوقه.\n- احتياجه.\n- الخامة المناسبة ليه.\n- الـ Budget الخاص بيه.\n\nبعد ما أفهم احتياج العميل، أبدأ أعرض المنتج بطريقة صح:\n\nمش مجرد أقول اسم المنتج وسعره، لكن أوضح له مميزاته، والخامة، ودرجة الراحة، والمرونة، ومدى مناسبتها لطبيعة شغله واستخدامه.\n\nوأربط كل ميزة باحتياج العميل نفسه.\n\nوخلي بالك من أهم نقطة:\n\nمش هدفنا نعرض أكبر عدد من المنتجات، ولا نضغط على العميل علشان يشتري.\n\nهدفنا نفهم هو محتاج إيه، ونساعده يختار الأنسب ليه، ونخليه يخرج من الفرع وهو مقتنع باختياره وراضي عن تجربته.\n\nالبيع الصح مش مجرد إنك تبيع قطعة، البيع الصح إنك تكسب ثقة العميل وتخليه يرجعلك تاني.";
 function viewClient(){
   const blocks=CLIENT_GUIDE.split(/\n{2,}/);
@@ -2520,6 +2547,7 @@ function parseHash(){
   if(h==='/settings') return {name:'settings'};
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
+  if(h==='/care') return {name:'care'};
   if(h==='/members') return {name:'members'};
   if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
   return {name:'list'};
