@@ -672,7 +672,7 @@ function viewList(){
       '<button class="sc '+(S.filter.colour?'on':'')+'" data-a="colourtoggle" aria-label="فلترة بالألوان"><span class="cc"></span></button>'+
       '<span class="ic">🔍</span>'+
     '</div>'+
-    ((S.filter.colourOpen||S.filter.colour)?'<div class="colourpanel">'+
+    (((S.filter.colourOpen||S.filter.colour)&&!S.filter.colourClosed)?'<div class="colourpanel">'+
       '<button class="chip '+(S.filter.colour?'':'on')+'" data-a="fcolour" data-v="">كل الألوان</button>'+
       '<button class="chip clang" data-a="collang" aria-label="تغيير لغة أسماء الألوان">'+(cl()==='ar'?'English':'عربي')+'</button>'+
       catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(cl()==='ar'?(c.ar||c.v):c.v)+'</button>').join('')+
@@ -1518,12 +1518,12 @@ document.addEventListener('click',async ev=>{
     toast('اتمسحت');render();
   }
   else if(a==='qclear'){S.filter.q='';render();}
-  else if(a==='colourtoggle'){S.filter.colourOpen=!S.filter.colourOpen;render();}
+  else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
   else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
-  else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}S.filter.colour=t.dataset.v;S.filter.colourOpen=true;render();}
+  else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}S.filter.colour=t.dataset.v;S.filter.colourOpen=true;S.filter.colourClosed=false;render();}
   else if(a==='fbrand'){S.filter.brand=t.dataset.v;render();}
   else if(a==='fgender'){S.filter.gender=t.dataset.v;render();}
-  else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false};render();}
+  else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false,colourClosed:false};render();}
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
   else if(a==='exportread'){exportReadable();}
@@ -1671,6 +1671,13 @@ document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointermove',ev=>{
   if(cpkXY&&(Math.abs(ev.clientX-cpkXY.x)>12||Math.abs(ev.clientY-cpkXY.y)>12)) clearTimeout(cpkT);
+},{passive:true});
+window.addEventListener('scroll',ev=>{
+  if(!S.filter.colourOpen&&!S.filter.colour) return;
+  if(S.filter.colourClosed) return;
+  const t=ev.target;
+  if(t&&t.closest&&t.closest('.colourpanel')) return;
+  S.filter.colourClosed=true; S.filter.colourOpen=false; render();
 },{passive:true});
 document.addEventListener('contextmenu',ev=>{
   const el=ev.target&&ev.target.closest?ev.target.closest('.colourpanel .chip'):null;
