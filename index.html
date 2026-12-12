@@ -23,6 +23,12 @@ a{color:#0f6d68}
 .hbar .hb-t{flex:1;font-weight:700}
 .hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
 .careposter{display:block;width:100%;height:auto;border-radius:14px}
+.colourpanel .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:22px}
+.cpk .cpkc{background:var(--surface);border-radius:22px;padding:26px 26px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);max-width:320px;width:100%}
+.cpk .cpkd{width:118px;height:118px;border-radius:50%;margin:0 auto 16px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.08)}
+.cpk .cpka{font-size:26px;font-weight:700;line-height:1.4}
+.cpk .cpke{font-size:15px;color:var(--muted);margin-top:2px;direction:ltr}
 .oh-empty{font-size:14px;color:var(--muted);text-align:center;padding:10px 0}
 .ohgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:11px}
 .ohcard{overflow:hidden;cursor:default}
@@ -352,6 +358,8 @@ const S={
  unsub:[], offlineErr:false
 };
 const THEME_KEY='scrubs-theme';
+const COLLANG_KEY='scrubs-colourlang';
+function cl(){if(S.colourLang==='ar'||S.colourLang==='en') return S.colourLang;try{return localStorage.getItem(COLLANG_KEY)==='en'?'en':'ar';}catch(e){return 'ar';}}
 function themePref(){try{return localStorage.getItem(THEME_KEY)||'auto';}catch(e){return 'auto';}}
 function themeIsDark(){const p=themePref();return p==='dark'||(p==='auto'&&window.matchMedia('(prefers-color-scheme: dark)').matches);}
 function applyTheme(){const d=themeIsDark();document.documentElement.setAttribute('data-theme',d?'dark':'light');const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'#0d0e10':'#f4f4f5');}
@@ -666,7 +674,8 @@ function viewList(){
     '</div>'+
     ((S.filter.colourOpen||S.filter.colour)?'<div class="colourpanel">'+
       '<button class="chip '+(S.filter.colour?'':'on')+'" data-a="fcolour" data-v="">كل الألوان</button>'+
-      catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(S.trCol?c.ar:c.v)+'</button>').join('')+
+      '<button class="chip clang" data-a="collang" aria-label="تغيير لغة أسماء الألوان">'+(cl()==='ar'?'English':'عربي')+'</button>'+
+      catalogueColours().map(c=>'<button class="chip '+(norm(S.filter.colour)===norm(c.v)?'on':'')+'" data-a="fcolour" data-v="'+esc(c.v)+'">'+(c.hex?'<i class="cw" style="background:'+c.hex+'"></i>':'')+esc(cl()==='ar'?(c.ar||c.v):c.v)+'</button>').join('')+
     '</div>':'')+
     '<div class="chips">'+
       '<button class="chip '+(S.filter.brand?'':'on')+'" data-a="fbrand" data-v="">كل الماركات</button>'+
@@ -1510,7 +1519,8 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='qclear'){S.filter.q='';render();}
   else if(a==='colourtoggle'){S.filter.colourOpen=!S.filter.colourOpen;render();}
-  else if(a==='fcolour'){S.filter.colour=t.dataset.v;S.filter.colourOpen=true;render();}
+  else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
+  else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}S.filter.colour=t.dataset.v;S.filter.colourOpen=true;render();}
   else if(a==='fbrand'){S.filter.brand=t.dataset.v;render();}
   else if(a==='fgender'){S.filter.gender=t.dataset.v;render();}
   else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false};render();}
@@ -1631,6 +1641,40 @@ document.addEventListener('input',ev=>{
     else f[k]=el.value;
     saveSchema(); return;
   }
+});
+/* long press on a colour chip shows a big readable card; a normal tap still filters */
+let cpkT=null, cpkXY=null, cpkFired=false;
+function cpkClose(){const d=document.getElementById('cpk'); if(d) d.remove();}
+function showColourPeek(v){
+  const c=colourMatch(v);
+  const ar=c?(c[1]||c[0]):v, en=c?c[0]:v, hex=c?(c[2]||''):'';
+  cpkClose();
+  const d=document.createElement('div');
+  d.className='cpk'; d.id='cpk';
+  d.innerHTML='<div class="cpkc"><div class="cpkd" style="background:'+(hex||'transparent')+'"></div>'+
+    '<div class="cpka">'+esc(ar)+'</div><div class="cpke">'+esc(en)+'</div></div>';
+  document.body.appendChild(d);
+  setTimeout(()=>{
+    document.addEventListener('pointerdown',cpkClose,{once:true});
+    document.addEventListener('keydown',cpkClose,{once:true});
+  },350);
+}
+document.addEventListener('pointerdown',ev=>{
+  const el=ev.target&&ev.target.closest?ev.target.closest('.colourpanel .chip[data-a="fcolour"]'):null;
+  if(!el||document.getElementById('cpk')) return;
+  cpkFired=false; cpkXY={x:ev.clientX,y:ev.clientY};
+  clearTimeout(cpkT);
+  const v=el.dataset.v;
+  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},2000);
+},{passive:true});
+document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
+document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
+document.addEventListener('pointermove',ev=>{
+  if(cpkXY&&(Math.abs(ev.clientX-cpkXY.x)>12||Math.abs(ev.clientY-cpkXY.y)>12)) clearTimeout(cpkT);
+},{passive:true});
+document.addEventListener('contextmenu',ev=>{
+  const el=ev.target&&ev.target.closest?ev.target.closest('.colourpanel .chip'):null;
+  if(el) ev.preventDefault();
 });
 document.addEventListener('keydown',ev=>{
   const el=ev.target;
