@@ -23,6 +23,7 @@ a{color:#0f6d68}
 .hbar .hb-t{flex:1;font-weight:700}
 .hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
 .careposter{display:block;width:100%;height:auto;border-radius:14px}
+.oh-empty{font-size:14px;color:var(--muted);text-align:center;padding:10px 0}
 #carecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
 #carecard p:last-child{margin-bottom:0}
 #guidecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
@@ -543,6 +544,7 @@ function render(){
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
   else if(S.route.name==='care') body=viewCare();
+  else if(S.route.name==='overhead') body=viewOverhead();
   else body=viewList();
   app.innerHTML=body+tabs();
 }
@@ -643,7 +645,9 @@ function viewList(){
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
-    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+'</div>'+
+    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
+    '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
+    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -665,8 +669,7 @@ function viewList(){
     '</div>';
 
   h+='<div class="wrap wide" style="padding-bottom:0">'+
-    '<button class="hbar" data-a="go" data-r="care"><span class="hb-ico">🧺</span><span class="hb-t">سياسة الغسيل</span><span class="hb-a">‹</span></button>'+
-    '<button class="hbar" data-a="go" data-r="client"><span class="hb-ico">🤝</span><span class="hb-t">التعامل مع العميل</span><span class="hb-a">‹</span></button>'+
+    '<button class="hbar" data-a="go" data-r="overhead"><span class="hb-ico">🧾</span><span class="hb-t">قائمة الأوفر هيد</span><span class="hb-a">‹</span></button>'+
   '</div>';
 
   if(!ps.length){
@@ -1156,6 +1159,17 @@ function viewMembers(){
 }
 
 /* ---------- guide ---------- */
+const OVERHEAD='';
+function viewOverhead(){
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>قائمة الأوفر هيد</h1></div></div></div><div class="wrap">';
+  if(OVERHEAD.trim()){
+    h+='<div class="card pad" id="ohcard">'+OVERHEAD.split(/\n{2,}/).map(b=>'<p>'+esc(b)+'</p>').join('')+'</div>';
+  }else{
+    h+='<div class="card pad"><div class="oh-empty">الصفحة لسه فاضية. المحتوى هيتضاف هنا.</div></div>';
+  }
+  h+='</div>';
+  return h;
+}
 const CARE_GUIDE="سياسة العناية والغسيل\n\nقبل أول استخدام: يُغسل قبل أول لبسة باستخدام الماء والخل للحفاظ على اللون لأطول فترة ممكنة.\n\nالغسيل: تُغسل على درجة حرارة منخفضة.\n\nالعكس أثناء الغسيل والنشر: يُغسل مقلوبًا على الوجه الداخلي، ويُنشر مقلوبًا أيضًا.\n\nنوع المسحوق: يفضل استخدام مسحوق غسيل جل.\n\nالغسيل منفردًا: يفضل غسله منفردًا، وعدم غسله مع أقمشة قطن أو بوليستر عالية الكثافة.\n\nباتّباع هذه الإرشادات، ستحافظ على جودة ولون السكراب لمدة أطول.";
 function viewCare(){
   const blocks=CARE_GUIDE.split(/\n{2,}/);
@@ -2548,6 +2562,7 @@ function parseHash(){
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
   if(h==='/care') return {name:'care'};
+  if(h==='/overhead') return {name:'overhead'};
   if(h==='/members') return {name:'members'};
   if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
   return {name:'list'};
