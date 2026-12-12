@@ -26,9 +26,9 @@ a{color:#0f6d68}
 .colourpanel .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cpk .cpkc{background:var(--surface);border-radius:26px;padding:26px 22px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45);width:100%;max-width:min(92vw,420px);max-height:50vh;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
-.cpk .cpkd{width:min(44vw,170px);height:min(44vw,170px);border-radius:50%;margin:0 auto 16px;flex:0 0 auto;box-shadow:inset 0 0 0 3px rgba(0,0,0,.08)}
-.cpk .cpka{font-size:34px;font-weight:700;line-height:1.25}
-.cpk .cpke{font-size:17px;color:var(--muted);margin-top:4px;direction:ltr}
+.cpk .cpkd{width:min(56vw,200px,28vh);height:min(56vw,200px,28vh);border-radius:50%;margin:0 auto 14px;flex:0 0 auto;box-shadow:inset 0 0 0 3px rgba(0,0,0,.08)}
+.cpk .cpka{font-size:26px;font-weight:700;line-height:1.4}
+.cpk .cpke{font-size:15px;color:var(--muted);margin-top:2px;direction:ltr}
 .oh-empty{font-size:14px;color:var(--muted);text-align:center;padding:10px 0}
 .ohgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:11px}
 .ohcard{overflow:hidden;cursor:default}
@@ -1303,17 +1303,20 @@ function viewerEl(){
   }
   return v;
 }
+let vwrPushed=false;
 function openViewer(src,cap){
   if(!src) return;
   const v=viewerEl(), img=v.querySelector('img');
   img.src=src; img.alt=cap||'';
   v.hidden=false;
   document.body.style.overflow='hidden';
+  if(!vwrPushed){try{history.pushState({vwr:1},'');vwrPushed=true;}catch(e){}}
 }
-function closeViewer(){
+function closeViewer(skipHist){
   const v=document.getElementById('viewer'); if(!v) return;
   v.hidden=true; const i=v.querySelector('img'); if(i) i.removeAttribute('src');
   document.body.style.overflow='';
+  if(vwrPushed){vwrPushed=false; if(!skipHist){try{history.back();}catch(e){}}}
 }
 document.addEventListener('click',ev=>{
   if(S.editing) return;
@@ -1327,6 +1330,11 @@ document.addEventListener('click',ev=>{
   openViewer(src,h?h.textContent.trim():'');
 },true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape') closeViewer();});
+/* the phone's back button closes the open overlay, it never leaves the page */
+window.addEventListener('popstate',()=>{
+  if(vwrPushed){closeViewer(true);return;}
+  if(cpkPushed){cpkClose(true);return;}
+});
 
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-a]');
@@ -1647,7 +1655,8 @@ document.addEventListener('input',ev=>{
 let cpkT=null, cpkXY=null, cpkFired=false, cpkShield=0;
 /* the card covers the whole screen and closes on any touch; for a moment after
    closing, the same touch is swallowed so nothing underneath reacts to it */
-function cpkClose(){
+let cpkPushed=false;
+function cpkClose(skipHist){
   const d=document.getElementById('cpk');
   if(d&&!d.dataset.closing){
     d.dataset.closing='1';
@@ -1657,6 +1666,7 @@ function cpkClose(){
   }
   clearTimeout(cpkT);
   cpkFired=false;
+  if(cpkPushed){cpkPushed=false; if(!skipHist){try{history.back();}catch(e){}}}
 }
 function showColourPeek(v){
   const c=colourMatch(v);
@@ -1667,6 +1677,7 @@ function showColourPeek(v){
   d.innerHTML='<div class="cpkc"><div class="cpkd" style="background:'+(hex||'transparent')+'"></div>'+
     '<div class="cpka">'+esc(ar)+'</div><div class="cpke">'+esc(en)+'</div></div>';
   document.body.appendChild(d);
+  if(!cpkPushed){try{history.pushState({cpk:1},'');cpkPushed=true;}catch(e){}}
   const shut=ev=>{if(ev){if(ev.cancelable) ev.preventDefault(); ev.stopPropagation();} cpkClose();};
   d.addEventListener('pointerdown',shut,{passive:false});
   d.addEventListener('touchstart',shut,{passive:false});
