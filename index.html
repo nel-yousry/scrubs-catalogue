@@ -1264,6 +1264,7 @@ function showConfirm(title,body,cb,yesLabel){
     '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="confirmyes" style="flex:1">'+esc(yesLabel||'أيوه')+'</button>'+
     '<button class="btn ghost" data-a="confirmno" style="flex:1">إلغاء</button></div></div>';
   document.body.appendChild(d);
+  setTimeout(()=>{cpkFired=false;},2500);
 }
 function showChoice(title,bodyHtml,btns){
   const d=document.createElement('div');
@@ -1644,7 +1645,7 @@ document.addEventListener('input',ev=>{
 });
 /* long press on a colour chip shows a big readable card; a normal tap still filters */
 let cpkT=null, cpkXY=null, cpkFired=false;
-function cpkClose(){const d=document.getElementById('cpk'); if(d) d.remove();}
+function cpkClose(){const d=document.getElementById('cpk'); if(d) d.remove(); cpkFired=false;}
 function showColourPeek(v){
   const c=colourMatch(v);
   const ar=c?(c[1]||c[0]):v, en=c?c[0]:v, hex=c?(c[2]||''):'';
