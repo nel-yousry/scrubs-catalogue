@@ -16,7 +16,14 @@ p{margin:0 0 8px}
 a{color:#0f6d68}
 .wrap{max-width:680px;margin:0 auto;padding:12px 14px 96px}
 .bar{position:sticky;top:0;z-index:20;background:rgba(242,239,233,.92);backdrop-filter:blur(10px);border-bottom:1px solid #e2ddd3;padding:10px 14px 8px}
-.bar .top{display:flex;align-items:center;gap:8px}
+.bar .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gbtn{white-space:nowrap}
+#guidecard p{margin:0 0 11px;font-size:15px;line-height:1.95}
+#guidecard p:last-child{margin-bottom:0}
+.glist{margin:0 0 12px;padding-inline-start:20px}
+.glist li{margin-bottom:5px;font-size:15px;line-height:1.9}
+.gquote{margin:10px 0 14px;padding:12px 14px;border-radius:12px;background:var(--surface2);border-inline-start:3px solid var(--text);font-size:15px;line-height:1.95}
+.grule{margin:10px 0 14px;padding:12px 14px;border-radius:12px;background:var(--surface2);font-size:15px;line-height:1.95;font-weight:700}
 .bar h1{font-size:17px;flex:1;color:#0f4c5c}
 .bar .sub{font-size:11.5px;color:#7d8b93;margin-top:2px}
 .search{margin-top:8px;position:relative}
@@ -252,7 +259,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .viewer .vx{position:absolute;top:calc(10px + env(safe-area-inset-top));inset-inline-end:10px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:17px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .pcard .imgs{aspect-ratio:4/5;height:auto;min-height:0;padding:8px;display:flex;align-items:center;justify-content:center}
 .pcard .imgs .inner{height:100%;width:100%;justify-content:center;gap:6px}
-.pcard img.big,.pcard .ph.big{flex:1 1 auto;min-height:0;max-height:none;width:100%;height:100%;object-fit:cover}
+.pcard img.big,.pcard .ph.big{flex:1 1 auto;min-height:0;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top}
 .pcard img.small{flex:0 0 auto;max-height:120px;object-fit:contain;border-radius:8px}
 .pcard .body{flex:1 1 auto}
 .pcard .imgs .ph{height:100%}
@@ -527,6 +534,7 @@ function render(){
   else if(S.route.name==='members') body=canManage()?viewMembers():viewList();
   else if(S.route.name==='settings') body=viewSettings();
   else if(S.route.name==='guide') body=viewGuide();
+  else if(S.route.name==='client') body=viewClient();
   else body=viewList();
   app.innerHTML=body+tabs();
 }
@@ -627,7 +635,8 @@ function viewList(){
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
-    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+'</div>'+
+    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
+    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -1135,6 +1144,22 @@ function viewMembers(){
 }
 
 /* ---------- guide ---------- */
+const CLIENT_GUIDE="إزاي نبيع للعميل بطريقة صح\n\nأول ما العميل يدخل الفرع، المفروض أعمل Eye Contact (تواصل بالعين) مع ابتسامة بسيطة، وبعدها أعمل Greeting وأرحب بالعميل.\n\nبعد كده أسيب له مساحة حوالي دقيقة يتفرج على المنتجات براحة، وبعدها أعمل Follow-up وأقول:\n\n\"حضرتك محتاج حاجة معينة؟ أنا موجود مع حضرتك لو محتاج أي مساعدة.\"\n\nأديله فرصة يتفرج ويحدد هو بيدور على إيه، سواء لون معين أو خامة أو موديل.\n\nالقاعدة الأساسية في البيع:\nالعميل يتكلم 80% وأنا أتكلم 20%.\n\nيعني أسمع أكتر ما أتكلم، وأسأل أسئلة تساعدني أفهم احتياجه:\n\n- حضرتك بتدور على نوع خامة معين؟\n- في لون معين في بالك؟\n- بتحب خامة ما تحتاجش كوي كتير؟\n\nمن خلال إجابات العميل أقدر أحدد هو محتاج إيه، وأرشح له المنتج المناسب حسب:\n\n- ذوقه.\n- احتياجه.\n- الخامة المناسبة ليه.\n- الـ Budget الخاص بيه.\n\nبعد ما أفهم احتياج العميل، أبدأ أعرض المنتج بطريقة صح:\n\nمش مجرد أقول اسم المنتج وسعره، لكن أوضح له مميزاته، والخامة، ودرجة الراحة، والمرونة، ومدى مناسبتها لطبيعة شغله واستخدامه.\n\nوأربط كل ميزة باحتياج العميل نفسه.\n\nوخلي بالك من أهم نقطة:\n\nمش هدفنا نعرض أكبر عدد من المنتجات، ولا نضغط على العميل علشان يشتري.\n\nهدفنا نفهم هو محتاج إيه، ونساعده يختار الأنسب ليه، ونخليه يخرج من الفرع وهو مقتنع باختياره وراضي عن تجربته.\n\nالبيع الصح مش مجرد إنك تبيع قطعة، البيع الصح إنك تكسب ثقة العميل وتخليه يرجعلك تاني.";
+function viewClient(){
+  const blocks=CLIENT_GUIDE.split(/\n{2,}/);
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>التعامل مع العميل</h1></div></div></div><div class="wrap">';
+  h+='<div class="card pad" id="guidecard">';
+  blocks.forEach((b,i)=>{
+    const lines=b.split('\n').map(x=>x.trim()).filter(Boolean);
+    if(i===0){ h+='<h3 style="font-size:16px;margin-bottom:10px">'+esc(b)+'</h3>'; return; }
+    if(lines.length&&lines.every(l=>l.slice(0,2)==='- ')){ h+='<ul class="glist">'+lines.map(l=>'<li>'+esc(l.slice(2))+'</li>').join('')+'</ul>'; return; }
+    if(b.charAt(0)==='"'){ h+='<div class="gquote">'+esc(b)+'</div>'; return; }
+    if(b.indexOf('القاعدة الأساسية')===0){ h+='<div class="grule">'+lines.map(l=>'<div>'+esc(l)+'</div>').join('')+'</div>'; return; }
+    h+='<p>'+esc(b)+'</p>';
+  });
+  h+='</div></div>';
+  return h;
+}
 function viewGuide(){
   const em=adminEmail()||norm(S.user&&S.user.email||'');
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div><h1>دليل التركيب</h1><div class="sub">كل خطوة مكتوبة لو احتجتها تاني</div></div></div></div><div class="wrap">';
@@ -2494,6 +2519,7 @@ function parseHash(){
   if(h==='/fields') return {name:'fields'};
   if(h==='/settings') return {name:'settings'};
   if(h==='/guide') return {name:'guide'};
+  if(h==='/client') return {name:'client'};
   if(h==='/members') return {name:'members'};
   if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
   return {name:'list'};
