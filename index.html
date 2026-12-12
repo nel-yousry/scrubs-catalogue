@@ -24,11 +24,11 @@ a{color:#0f6d68}
 .hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
 .careposter{display:block;width:100%;height:auto;border-radius:14px}
 .colourpanel .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:22px}
-.cpk .cpkc{background:var(--surface);border-radius:22px;padding:26px 26px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);max-width:320px;width:100%}
-.cpk .cpkd{width:118px;height:118px;border-radius:50%;margin:0 auto 16px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.08)}
-.cpk .cpka{font-size:26px;font-weight:700;line-height:1.4}
-.cpk .cpke{font-size:15px;color:var(--muted);margin-top:2px;direction:ltr}
+.cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.cpk .cpkc{background:var(--surface);border-radius:26px;padding:26px 22px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45);width:100%;max-width:min(92vw,420px);max-height:50vh;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.cpk .cpkd{width:min(44vw,170px);height:min(44vw,170px);border-radius:50%;margin:0 auto 16px;flex:0 0 auto;box-shadow:inset 0 0 0 3px rgba(0,0,0,.08)}
+.cpk .cpka{font-size:34px;font-weight:700;line-height:1.25}
+.cpk .cpke{font-size:17px;color:var(--muted);margin-top:4px;direction:ltr}
 .oh-empty{font-size:14px;color:var(--muted);text-align:center;padding:10px 0}
 .ohgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:11px}
 .ohcard{overflow:hidden;cursor:default}
@@ -1644,29 +1644,48 @@ document.addEventListener('input',ev=>{
   }
 });
 /* long press on a colour chip shows a big readable card; a normal tap still filters */
-let cpkT=null, cpkXY=null, cpkFired=false;
-function cpkClose(){const d=document.getElementById('cpk'); if(d) d.remove(); cpkFired=false;}
+let cpkT=null, cpkXY=null, cpkFired=false, cpkShield=0;
+/* the card covers the whole screen and closes on any touch; for a moment after
+   closing, the same touch is swallowed so nothing underneath reacts to it */
+function cpkClose(){
+  const d=document.getElementById('cpk');
+  if(d&&!d.dataset.closing){
+    d.dataset.closing='1';
+    d.style.transition='opacity .12s'; d.style.opacity='0';
+    cpkShield=Date.now()+380;
+    setTimeout(()=>{const x=document.getElementById('cpk'); if(x) x.remove();},420);
+  }
+  clearTimeout(cpkT);
+  cpkFired=false;
+}
 function showColourPeek(v){
   const c=colourMatch(v);
   const ar=c?(c[1]||c[0]):v, en=c?c[0]:v, hex=c?(c[2]||''):'';
-  cpkClose();
+  const old=document.getElementById('cpk'); if(old) old.remove();
   const d=document.createElement('div');
   d.className='cpk'; d.id='cpk';
   d.innerHTML='<div class="cpkc"><div class="cpkd" style="background:'+(hex||'transparent')+'"></div>'+
     '<div class="cpka">'+esc(ar)+'</div><div class="cpke">'+esc(en)+'</div></div>';
   document.body.appendChild(d);
-  setTimeout(()=>{
-    document.addEventListener('pointerdown',cpkClose,{once:true});
-    document.addEventListener('keydown',cpkClose,{once:true});
-  },350);
+  const shut=ev=>{if(ev){if(ev.cancelable) ev.preventDefault(); ev.stopPropagation();} cpkClose();};
+  d.addEventListener('pointerdown',shut,{passive:false});
+  d.addEventListener('touchstart',shut,{passive:false});
+  d.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();},{passive:false});
+  d.addEventListener('contextmenu',ev=>ev.preventDefault());
+  document.addEventListener('keydown',shut,{once:true});
 }
+['pointerdown','pointerup','touchstart','touchend','click','mousedown','mouseup','contextmenu'].forEach(t=>{
+  document.addEventListener(t,ev=>{
+    if(Date.now()<cpkShield){if(ev.cancelable) ev.preventDefault(); ev.stopPropagation();}
+  },{capture:true,passive:false});
+});
 document.addEventListener('pointerdown',ev=>{
   const el=ev.target&&ev.target.closest?ev.target.closest('.colourpanel .chip[data-a="fcolour"]'):null;
   if(!el||document.getElementById('cpk')) return;
   cpkFired=false; cpkXY={x:ev.clientX,y:ev.clientY};
   clearTimeout(cpkT);
   const v=el.dataset.v;
-  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},2000);
+  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},1500);
 },{passive:true});
 document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
