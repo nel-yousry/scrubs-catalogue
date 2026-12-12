@@ -1698,7 +1698,7 @@ document.addEventListener('pointerdown',ev=>{
   cpkFired=false; cpkXY={x:ev.clientX,y:ev.clientY};
   clearTimeout(cpkT);
   const v=el.dataset.v;
-  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},750);
+  cpkT=setTimeout(()=>{cpkFired=true;showColourPeek(v);},400);
 },{passive:true});
 document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
