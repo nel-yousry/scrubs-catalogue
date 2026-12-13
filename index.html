@@ -365,7 +365,8 @@ const S={
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
- unsub:[], offlineErr:false
+ unsub:[], offlineErr:false,
+ brands:[], brandsLoaded:false, brandsExists:false
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -573,6 +574,14 @@ function subscribeAll(){
   },err=>{console.warn(err);}));
   S.unsub.push(onSnapshot(query(collection(S.db,'products'),orderBy('order')),sn=>{
     S.products=sn.docs.map(d=>({id:d.id,...d.data()}));
+    maybeSeedBrands();
+    if(!S.editing) render();
+  },err=>{console.warn(err);}));
+  S.unsub.push(onSnapshot(doc(S.db,'meta','brands'),sn=>{
+    const d=sn.data();
+    S.brandsLoaded=true; S.brandsExists=sn.exists();
+    S.brands=(d&&Array.isArray(d.items))?d.items:[];
+    maybeSeedBrands();
     if(!S.editing) render();
   },err=>{console.warn(err);}));
   if(canManage()){
@@ -705,6 +714,65 @@ function catalogueColours(){
   out.sort((a,b)=>String(a.ar).localeCompare(String(b.ar),'ar'));
   return out;
 }
+/* ---------- brands: one managed list in meta/brands ---------- */
+function brandsAll(){
+  const out=[],seen={};
+  (S.brands||[]).forEach(b=>{const t=String(b||'').trim(),k=norm(t); if(k&&!seen[k]){seen[k]=1;out.push(t);}});
+  return out.sort((a,b)=>String(a).localeCompare(String(b),'ar'));
+}
+function productBrands(){
+  const out=[],seen={};
+  (S.products||[]).forEach(p=>{const t=String(val(p,'brand')||'').trim(),k=norm(t); if(k&&!seen[k]){seen[k]=1;out.push(t);}});
+  return out;
+}
+function brandsMissing(){
+  const have={}; brandsAll().forEach(b=>have[norm(b)]=1);
+  return productBrands().filter(b=>!have[norm(b)]);
+}
+function brandUse(name){
+  const k=norm(name);
+  return (S.products||[]).filter(p=>norm(val(p,'brand'))===k);
+}
+async function saveBrands(arr){
+  const seen={},items=[];
+  (arr||[]).forEach(b=>{const t=String(b||'').trim(),k=norm(t); if(k&&!seen[k]){seen[k]=1;items.push(t);}});
+  await setDoc(doc(S.db,'meta','brands'),{items:items,updatedAt:serverTimestamp()},{merge:true});
+  S.brands=items; S.brandsExists=true;
+  return items;
+}
+/* the very first run builds the list from the brands already written in products */
+let brandSeedTried=false;
+async function maybeSeedBrands(){
+  if(brandSeedTried||!S.brandsLoaded||S.brandsExists) return;
+  if(!canEdit()||!(S.products||[]).length) return;
+  brandSeedTried=true;
+  try{ await saveBrands(productBrands()); if(!S.editing) render(); }catch(e){ console.warn('seed brands',e); }
+}
+function showPrompt(title,ph,cb,val){
+  const d=document.createElement('div'); d.className='mask'; d.id='mask';
+  d.innerHTML='<div class="sheet"><h3>'+esc(title)+'</h3>'+
+    '<div class="field"><input id="promptval" dir="auto" value="'+esc(val||'')+'" placeholder="'+esc(ph||'')+'"></div>'+
+    '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-p="ok" style="flex:1">حفظ</button>'+
+    '<button class="btn ghost" data-p="no" style="flex:1">إلغاء</button></div></div>';
+  document.body.appendChild(d);
+  const inp=d.querySelector('#promptval');
+  setTimeout(function(){try{inp.focus();}catch(e){}},60);
+  const done=function(ok){const v=inp.value.trim(); d.remove(); if(ok&&v) cb(v);};
+  d.addEventListener('click',function(ev){const b=ev.target.closest('[data-p]'); if(!b) return; done(b.dataset.p==='ok');});
+  inp.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault(); done(true);}});
+}
+function newBrandDialog(){
+  showPrompt('تسجيل ماركة جديدة','اسم الماركة زي ما هو مكتوب عند المورد',async function(name){
+    try{
+      const list=brandsAll();
+      if(!list.some(b=>norm(b)===norm(name))) await saveBrands(list.concat([name]));
+      if(S.draft){ S.draft.v.brand=name; S.dirty.brand=true; scheduleSave(); }
+      render();
+      toast('اتسجلت «'+name+'» واتاختارت');
+    }catch(e){ toast('مش قادر أسجّل الماركة: '+(e.code||e.message||'مش معروف'),9000); }
+  });
+}
+
 function viewList(){
   const ps=filtered();
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
@@ -986,6 +1054,14 @@ function fieldInput(f,v){
     '<input data-add="'+esc(f.id)+'" dir="auto" value="" autocomplete="off" placeholder="اكتب أو اختار من اللستة تحت">'+
     '<div class="suggbox" data-suggbox="'+esc(f.id)+'">'+listSugg(f.id,'')+'</div></div>';
   const id=esc(f.id), vv=esc(v);
+  if(f.id==='brand'){
+    const list=brandsAll(), cur=String(v||'').trim();
+    const has=cur&&!list.some(b=>norm(b)===norm(cur));
+    return '<select data-in="f:'+id+'"><option value="">— اختار —</option>'+
+      list.map(b=>'<option value="'+esc(b)+'"'+(norm(b)===norm(cur)?' selected':'')+'>'+esc(b)+'</option>').join('')+
+      (has?'<option value="'+esc(cur)+'" selected>'+esc(cur)+'</option>':'')+
+      '<option value="__newbrand__">＋ تسجيل ماركة جديدة</option></select>';
+  }
   if(f.type==='long') return '<textarea data-in="f:'+id+'" dir="auto" rows="5" placeholder="اكتب هنا…">'+vv+'</textarea>';
   if(f.type==='choice'){
     const opts=(f.options||[]);
@@ -1174,6 +1250,21 @@ function viewSettings(){
 
   if(canManage()){
     h+='<div class="sec">الأعضاء</div><div class="card"><div class="li" data-a="go" data-r="members"><span>👥</span><span class="sp">إدارة الأعضاء والدعوات</span><span class="mini">›</span></div></div>';
+  }
+
+  if(canManage()){
+    const bl=brandsAll();
+    h+='<div class="sec">الماركات</div><div class="card pad">';
+    h+= bl.length? bl.map(b=>{
+      const n=brandUse(b).length;
+      return '<div class="kv"><div class="k">'+esc(b)+(n?' <span class="mini">('+n+' صنف)</span>':'')+'</div>'+
+        '<div class="v" style="display:flex;gap:6px"><button class="btn ghost sm" data-a="brandren" data-v="'+esc(b)+'">تعديل</button>'+
+        '<button class="btn danger sm" data-a="branddel" data-v="'+esc(b)+'">مسح</button></div></div>';
+    }).join('') : '<div class="hint">مفيش ماركات مسجلة لسه.</div>';
+    h+='<div class="field"><label>أضف ماركة</label><input id="newbrand" dir="auto" placeholder="اسم الماركة"></div>'+
+      '<button class="btn wide" data-a="brandadd">أضف الماركة للقايمة</button>'+
+      '<div style="height:8px"></div><button class="btn ghost wide" data-a="brandscan">ضيف الماركات اللي في الأصناف ومش في القايمة</button>'+
+      '<div class="hint">مسح ماركة بيشيلها من القايمة بس، والأصناف اللي بتستخدمها بتفضل زي ما هي ومش بتتكسر.</div></div>';
   }
 
   h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
@@ -1584,6 +1675,46 @@ document.addEventListener('click',async ev=>{
     }
   }
   else if(a==='qclear'){S.filter.q='';render();}
+  else if(a==='brandadd'){
+    const el=document.getElementById('newbrand'); const v=el?el.value.trim():'';
+    if(!v) return toast('اكتب اسم الماركة الأول');
+    try{ await saveBrands(brandsAll().concat([v])); toast('اتضافت «'+v+'»'); render(); }
+    catch(e){ toast('مش قادر أضيف الماركة: '+(e.code||e.message||'مش معروف'),9000); }
+  }
+  else if(a==='brandren'){
+    const old=t.dataset.v;
+    showPrompt('تعديل اسم الماركة','الاسم الجديد',async function(nv){
+      try{
+        await saveBrands(brandsAll().map(b=>norm(b)===norm(old)?nv:b));
+        render();
+        const used=brandUse(old);
+        if(!used.length){ toast('اتغير الاسم'); return; }
+        showConfirm('الاسم اتغير في القايمة بس','فيه '+used.length+' صنف لسه مكتوب فيهم «'+old+'». تحب أغيّره فيهم كمان؟',async function(){
+          try{
+            for(const p of used){ await setDoc(doc(S.db,'products',p.id),{v:{brand:nv},updatedAt:serverTimestamp()},{merge:true}); }
+            toast('اتغير في '+used.length+' صنف'); render();
+          }catch(e){ toast('مش قادر أغيّره في الأصناف: '+(e.code||e.message||'مش معروف'),9000); }
+        },'غيّره في الأصناف كمان');
+      }catch(e){ toast('مش قادر أعدّل الماركة: '+(e.code||e.message||'مش معروف'),9000); }
+    },old);
+  }
+  else if(a==='branddel'){
+    const name=t.dataset.v, used=brandUse(name);
+    showConfirm('مسح ماركة «'+name+'»',
+      used.length
+        ? ('هتتشال من قايمة الماركات بس. فيه '+used.length+' صنف مكتوب فيهم الاسم ده، وهيفضلوا زي ما هما ومش هيتكسروا، والاسم هيفضل باين في بياناتهم وفي فلتر الماركات، بس مش هتلاقيه في القايمة تاني.')
+        : 'الماركة مش مستخدمة في أي صنف، وهتتشال من القايمة.',
+      async function(){
+        try{ await saveBrands(brandsAll().filter(b=>norm(b)!==norm(name))); toast('اتمسحت من القايمة'); render(); }
+        catch(e){ toast('مش قادر أمسح الماركة: '+(e.code||e.message||'مش معروف'),9000); }
+      },'امسح من القايمة');
+  }
+  else if(a==='brandscan'){
+    const miss=brandsMissing();
+    if(!miss.length) return toast('مفيش ماركات ناقصة، القايمة فيها كل اللي في الأصناف');
+    try{ await saveBrands(brandsAll().concat(miss)); toast('اتضاف '+miss.length+' ماركة: '+miss.join('، '),7000); render(); }
+    catch(e){ toast('مش قادر أضيف: '+(e.code||e.message||'مش معروف'),9000); }
+  }
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
   else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
   else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}S.filter.colour=t.dataset.v;S.filter.colourOpen=true;S.filter.colourClosed=false;render();}
@@ -1666,7 +1797,14 @@ document.addEventListener('input',ev=>{
   }
   if(el.dataset&&el.dataset.in){
     const m=/^f:(.+)$/.exec(el.dataset.in);
-    if(m&&S.draft){S.draft.v[m[1]]=el.value;S.dirty[m[1]]=true;scheduleSave();}
+    if(m&&S.draft){
+      if(m[1]==='brand'&&el.value==='__newbrand__'){
+        el.value=S.draft.v.brand||'';
+        newBrandDialog();
+        return;
+      }
+      S.draft.v[m[1]]=el.value;S.dirty[m[1]]=true;scheduleSave();
+    }
     return;
   }
   if(el.dataset&&el.dataset.rng){
