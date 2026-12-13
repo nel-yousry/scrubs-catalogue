@@ -108,6 +108,16 @@ a{color:#0f6d68}
 .uprog .upr-p{font-weight:700;font-variant-numeric:tabular-nums}
 .uprog .upr-k{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
 .uprog .upr-f{height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .25s ease}
+.uprog .upr-row+.upr-row{margin-top:9px}
+.uprog .upr-row.bad .upr-f{background:#d33}
+.uprog .upr-row.good .upr-f{background:#1f9e5a}
+.uprog .upr-row.wait .upr-f{background:repeating-linear-gradient(45deg,var(--accent) 0 8px,rgba(0,0,0,.18) 8px 16px)}
+.upstat{font-size:11.5px;margin-top:6px;padding:4px 8px;border-radius:9px;display:inline-block}
+.upstat.ok{background:#e7f6ec;color:#15683c}
+.upstat.bad{background:#fdecec;color:#8a1b2a}
+.upstat.wait{background:var(--surface2);color:var(--muted)}
+[data-theme="dark"] .upstat.ok{background:#12301f;color:#9be3b8}
+[data-theme="dark"] .upstat.bad{background:#3a1e22;color:#ffd9dc}
 .errbar{background:#fdecec;color:#8a1b2a;border:1px solid #f3c2c2;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.6;display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}
 [data-theme="dark"] .errbar{background:#3a1e22;color:#ffd9dc;border-color:#5c2b31}
 .mask{position:fixed;inset:0;background:rgba(14,26,32,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -366,7 +376,7 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false
+ brands:[], brandsLoaded:false, brandsExists:false, up:{}
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -392,26 +402,51 @@ let toastT=null;
 function toast(msg,ms){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),ms||2600);}
 /* upload progress: the bar stays on screen from the moment a photo is picked
    until the server write comes back, so nobody has to guess whether it is working */
-let uprogT=null;
+let upClearT={};
 function uprogEl(){
   let e=document.getElementById('uprog');
-  if(!e){
-    e=document.createElement('div'); e.id='uprog'; e.className='uprog';
-    e.innerHTML='<div class="upr-t"><span class="upr-l"></span><span class="upr-p"></span></div><div class="upr-k"><div class="upr-f"></div></div>';
-    document.body.appendChild(e);
-  }
+  if(!e){ e=document.createElement('div'); e.id='uprog'; e.className='uprog'; document.body.appendChild(e); }
   return e;
 }
-function imgProg(p,label){
-  const e=uprogEl();
-  clearTimeout(uprogT);
-  if(p===null||p<0){ e.classList.remove('on'); return; }
-  e.classList.add('on');
-  const pct=Math.max(0,Math.min(100,Math.round(p*100)));
-  e.querySelector('.upr-f').style.width=pct+'%';
-  if(label) e.querySelector('.upr-l').textContent=label;
-  e.querySelector('.upr-p').textContent=pct+'%';
-  if(pct>=100) uprogT=setTimeout(()=>{e.classList.remove('on');},700);
+/* every image has its own status row: one upload can never make another look finished,
+   and 100% only appears after the server acknowledges the write */
+function upS(k){ return (S.up&&S.up[k])||null; }
+function setUp(k,patch){
+  S.up=S.up||{};
+  S.up[k]=Object.assign({phase:'idle',pct:0,label:''},S.up[k]||{},patch);
+  clearTimeout(upClearT[k]);
+  renderUp();
+  if(S.up[k].phase==='saved') upClearT[k]=setTimeout(function(){ upClear(k); },2600);
+}
+function upClear(k){
+  if(S.up&&S.up[k]){ delete S.up[k]; renderUp(); if(!S.editing) render(); }
+}
+function renderUp(){
+  const host=uprogEl();
+  const keys=['big','small'].filter(function(k){ return S.up&&S.up[k]&&S.up[k].phase!=='idle'; });
+  [...host.querySelectorAll('.upr-row')].forEach(function(r){ if(keys.indexOf(r.dataset.k)<0) r.remove(); });
+  if(!keys.length){ host.classList.remove('on'); return; }
+  host.classList.add('on');
+  keys.forEach(function(k){
+    let row=host.querySelector('[data-k="'+k+'"]');
+    if(!row){
+      row=document.createElement('div'); row.className='upr-row'; row.dataset.k=k;
+      row.innerHTML='<div class="upr-t"><span class="upr-l"></span><span class="upr-p"></span></div><div class="upr-k"><div class="upr-f"></div></div>';
+      host.appendChild(row);
+    }
+    const st=S.up[k];
+    row.className='upr-row '+(st.phase==='failed'?'bad':(st.phase==='saved'?'good':(st.phase==='pending'?'wait':'')));
+    row.querySelector('.upr-l').textContent=(k==='big'?'الصورة الكبيرة · ':'اللوجو · ')+(st.label||'');
+    row.querySelector('.upr-p').textContent=(st.phase==='saved')?'اتحفظت':(st.phase==='failed'?'مش اتحفظت':Math.round(st.pct||0)+'%');
+    row.querySelector('.upr-f').style.width=Math.max(0,Math.min(100,Math.round(st.pct||0)))+'%';
+  });
+}
+function imgStatusLine(which){
+  const st=upS(which); if(!st||st.phase==='idle') return '';
+  if(st.phase==='saved') return '<div class="upstat ok">✓ اتحفظت على السيرفر</div>';
+  if(st.phase==='failed') return '<div class="upstat bad">✕ مش اتحفظت</div>';
+  if(st.phase==='pending') return '<div class="upstat wait">⏳ الصورة ظاهرة عندك، ولسه مستنية تأكيد السيرفر</div>';
+  return '<div class="upstat wait">⏳ '+(st.label||'بيتحفظ…')+'</div>';
 }
 function saveFailMsg(e,data){
   e=e||{};
@@ -961,6 +996,7 @@ function imgBox(which,label,defW){
   return '<div class="imgbox">'+
     preview+
     rng+
+    imgStatusLine(which)+
     (isLogo&&im.u?'<div class="hint" style="margin-top:6px">اسحب اللوجو على الصورة الكبيرة عشان تحدّد مكانه.</div>':'')+
     '<div style="display:flex;gap:6px;margin-top:8px">'+
       '<label class="btn ghost sm" style="flex:1">'+(im.u?ICO_REFRESH+'غيّر الصورة':ICO_CAM+'اختار صورة')+'<input type="file" data-file="'+which+'" style="display:none"></label>'+
@@ -2134,7 +2170,7 @@ async function ensureVersion(){
   S.versionSaved=true;
   const p=S.products.find(x=>x.id===S.draft.id);
   if(!p) return;
-  const snap=productSnapshot(p);
+  const snap=JSON.parse(JSON.stringify(productSnapshot(p)));   /* value copy: a later write cannot leak into it */
   snap.by=(S.user&&S.user.email)||'';
   snap.createdAt=serverTimestamp();
   S.sessionSnap=snap;
@@ -2518,27 +2554,33 @@ async function handleImage(which,file){
   const id0=S.draft.id;
   const spec=which==='big'?{max:1200,q:0.72,target:220*1024}:{max:800,q:0.7,target:80*1024};
   S.imgFail=null;
-  imgProg(0.02,'بقرا الصورة…');
+  setUp(which,{phase:'read',pct:2,label:'بقرا الصورة…'});
   let data=null;
   histPush(true);
-  try{ data=await compressFile(file,spec,p=>imgProg(p,p<0.4?'بقرا الصورة…':'بضغط الصورة…')); }
-  catch(e){ imgProg(-1); toast(imgFailMsg(file,e),9000); return; }
+  try{ data=await compressFile(file,spec,p=>setUp(which,{phase:p<0.4?'read':'encode',pct:Math.round(p*70),label:p<0.4?'بقرا الصورة…':'بضغط الصورة…'})); }
+  catch(e){ setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'}); toast(imgFailMsg(file,e),9000); return; }
   /* show it in its place right away, then write it to the product */
   if(S.draft&&S.draft.id===id0){
     const cur=S.draft[which]||{};
     S.draft[which]=cleanObj({u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos});
     render();
   }
-  imgProg(0.9,'بحفظ على السيرفر…');
+  setUp(which,{phase:'save',pct:88,label:'بحفظ على السيرفر…'});
+  const pendT=setTimeout(function(){
+    const st=upS(which);
+    if(st&&st.phase==='save') setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'});
+  },2500);
   try{
     const saved=await saveImage(which,data,id0);
+    clearTimeout(pendT);
     if(S.draft&&S.draft.id===id0) S.draft[which]=saved;
     S.imgFail=null;
-    imgProg(1,'اتحفظت');
+    setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
     toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
     if(S.draft&&S.draft.id===id0) render();
   }catch(e){
-    imgProg(-1);
+    clearTimeout(pendT);
+    setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'});
     const msg=saveFailMsg(e,data);
     S.imgFail={which:which,data:data,id:id0,msg:msg};
     if(S.draft&&S.draft.id===id0) render();
@@ -2548,16 +2590,19 @@ async function handleImage(which,file){
 async function retryImageSave(){
   const f=S.imgFail;
   if(!f||!f.data) return;
-  imgProg(0.9,'بحفظ على السيرفر…');
+  setUp(f.which,{phase:'save',pct:88,label:'بحفظ على السيرفر…'});
+  const pendT=setTimeout(function(){ const st=upS(f.which); if(st&&st.phase==='save') setUp(f.which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'}); },2500);
   try{
     const saved=await saveImage(f.which,f.data,f.id);
+    clearTimeout(pendT);
     S.imgFail=null;
     if(S.draft&&S.draft.id===f.id) S.draft[f.which]=saved;
-    imgProg(1,'اتحفظت');
+    setUp(f.which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
     toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
     render();
   }catch(e){
-    imgProg(-1);
+    clearTimeout(pendT);
+    setUp(f.which,{phase:'failed',pct:0,label:'مش اتحفظت'});
     S.imgFail=Object.assign({},f,{msg:saveFailMsg(e,f.data)});
     render();
     toast(S.imgFail.msg,11000);
@@ -2692,14 +2737,20 @@ async function cropApply(){
   const data=encodeCanvas(cv,cropSpec(which));
   cropClose();
   toast('بضغط الصورة…',4000);
-  imgProg(0.9,'بحفظ على السيرفر…');
+  setUp(which,{phase:'save',pct:88,label:'بحفظ على السيرفر…'});
+  const pendT=setTimeout(function(){ const st=upS(which); if(st&&st.phase==='save') setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'}); },2500);
   try{
     const saved=await saveImage(which,data);
+    clearTimeout(pendT);
     if(S.draft){ S.draft[which]=saved; render(); }
-    imgProg(1,'اتحفظت');
+    setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
     toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
   }
-  catch(err){ imgProg(-1); toast(saveFailMsg(err,data),11000); }
+  catch(err){
+    clearTimeout(pendT);
+    setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'});
+    toast(saveFailMsg(err,data),11000);
+  }
 }
 
 /* ---------- drag the logo badge over the main image (edit mode) ---------- */
@@ -2961,7 +3012,7 @@ async function importJson(file){
     '<div style="flex:1"><div style="font-weight:700;font-size:19px">'+matched+'</div><div class="mini">موجود قبل كده</div></div>'+
     '<div style="flex:1"><div style="font-weight:700;font-size:19px">'+fresh+'</div><div class="mini">جديد</div></div>'+
   '</div>'+
-  '<div class="mini">التحديث بيغيّر الخانات اللي في الملف بس، وبيسيب الصور والوصف وترتيب الأصناف زي ما هما. المطابقة بالكود لو موجود، وإلا بالاسم بعد توحيده.</div>';
+  '<div class="mini">التحديث بيغيّر الخانات اللي في الملف، وبيرجّع صور الأصناف كمان لو الملف فيه صور (نسخة الـJSON فيها الصور). ترتيب الأصناف بيفضل زي ما هو. المطابقة بالكود لو موجود، وإلا بالاسم بعد توحيده.</div>';
   showChoice('استيراد '+plan.length+' صنف',body,[
     {label:'حدّث الموجود ('+matched+') وأضف الجديد ('+fresh+')',cb:()=>doImportUpdate(plan,schema)},
     {label:'ضيف الكل كأصناف جديدة ('+plan.length+')',ghost:true,cb:()=>doImportAppend(prods,schema)},
