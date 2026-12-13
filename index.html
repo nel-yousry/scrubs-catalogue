@@ -959,7 +959,7 @@ function viewList(){
   h+='<div class="wrap wide" style="padding-bottom:0">'+
     '<button class="hbar" data-a="go" data-r="overhead"><span class="hb-ico">🧾</span><span class="hb-t">قائمة الأوفر هيد</span><span class="hb-a">‹</span></button>'+
     '<button class="hbar" data-a="go" data-r="steth"><span class="hb-ico">🩺</span><span class="hb-t">السماعات الطبية</span>'+
-      '<span class="hb-n">'+(filtered().filter(p=>String(p.cat||'')==='stethoscopes').length)+'</span><span class="hb-a">‹</span></button>'+
+      ((n=>n?'<span class="hb-n">'+n+'</span>':'')(filtered().filter(p=>String(p.cat||'')==='stethoscopes').length))+'<span class="hb-a">‹</span></button>'+
   '</div>';
 
   if(!ps.length){
