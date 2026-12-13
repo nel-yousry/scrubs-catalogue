@@ -29,6 +29,7 @@ a{color:#0f6d68}
 .hbar .hb-ico{flex:0 0 auto;width:34px;height:34px;border-radius:11px;background:var(--surface2);display:grid;place-items:center;font-size:16px;line-height:1}
 .hbar .hb-t{flex:1;font-weight:700}
 .hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
+.hbar .hb-n{font-size:12px;color:var(--muted);background:var(--surface2);border-radius:var(--r-pill);padding:2px 8px}
 .careposter{display:block;width:100%;height:auto;border-radius:14px}
 .colourpanel .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -677,6 +678,7 @@ function render(){
   else if(S.route.name==='client') body=viewClient();
   else if(S.route.name==='care') body=viewCare();
   else if(S.route.name==='overhead') body=viewOverhead();
+  else if(S.route.name==='steth') body=viewSteth();
   else body=viewList();
   app.innerHTML=body+tabs();
 }
@@ -956,18 +958,8 @@ function viewList(){
 
   h+='<div class="wrap wide" style="padding-bottom:0">'+
     '<button class="hbar" data-a="go" data-r="overhead"><span class="hb-ico">🧾</span><span class="hb-t">قائمة الأوفر هيد</span><span class="hb-a">‹</span></button>'+
-  '</div>';
-
-  const steth=filtered().filter(p=>String(p.cat||'')==='stethoscopes');
-  h+='<div class="wrap wide" style="padding-bottom:0">'+
-    '<div class="sechead"><span class="sec-t">السماعات الطبية</span>'+
-    (canEdit()?'<button class="btn sm" data-a="new" data-cat="stethoscopes">+ صنف</button>':'')+
-    '</div>'+
-    (steth.length
-      ? '<div class="grid">'+steth.map(pcardHtml).join('')+'</div>'
-      : '<div class="empty sec-empty"><div class="big">🩺</div>مفيش أصناف في قسم السماعات الطبية لسه.'+
-        (canEdit()?'<div style="height:12px"></div><button class="btn ghost" data-a="new" data-cat="stethoscopes">ضيف أول سماعة</button>':'')+
-        '</div>')+
+    '<button class="hbar" data-a="go" data-r="steth"><span class="hb-ico">🩺</span><span class="hb-t">السماعات الطبية</span>'+
+      '<span class="hb-n">'+(filtered().filter(p=>String(p.cat||'')==='stethoscopes').length)+'</span><span class="hb-a">‹</span></button>'+
   '</div>';
 
   if(!ps.length){
@@ -1469,6 +1461,22 @@ function viewMembers(){
 
 /* ---------- guide ---------- */
 const OVERHEAD_ITEMS=[{"n":"مد هوس اوفر هيد يونيسكس","b":"مد هوس (MED HOUSE)","g":"يونيسكس","p":"325","img":"overhead-1.jpg"},{"n":"بوب كابس اوفر هد يونيسكس","b":"بوب كابس (Bob Caps)","g":"يونيسكس","p":"275","img":"overhead-2.jpg"},{"n":"اوفر هيد ساده","b":"","c":"أسود، كحلي","p":"150","img":"overhead-4.jpg"},{"n":"بوب كابس فيميل","b":"بوب كابس (Bob Caps)","g":"حريمي","d":"أحيانًا بيتستخدم يونيسكس، والفرق إن مقاسها أكبر عشان الشعر الطويل","p":"295","img":"overhead-3b.jpg"}];
+function viewSteth(){
+  const items=filtered().filter(p=>String(p.cat||'')==='stethoscopes');
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>السماعات الطبية</h1><div class="sub">'+items.length+' صنف</div></div>'+
+    (canEdit()?'<button class="btn sm" data-a="new" data-cat="stethoscopes">+ صنف</button>':'')+'</div></div>';
+  h+='<div class="wrap wide">';
+  if(!items.length){
+    h+='<div class="empty sec-empty"><div class="big">🩺</div>مفيش أصناف في قسم السماعات الطبية لسه.'+
+      (canEdit()?'<div style="height:12px"></div><button class="btn ghost" data-a="new" data-cat="stethoscopes">ضيف أول سماعة</button>':'')+
+      '</div>';
+  }else{
+    h+='<div class="grid">'+items.map(pcardHtml).join('')+'</div>';
+  }
+  h+='</div>';
+  return h;
+}
+
 function viewOverhead(){
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>قائمة الأوفر هيد</h1></div></div></div>';
   h+='<div class="wrap wide">';
@@ -3155,6 +3163,7 @@ function parseHash(){
   if(h==='/client') return {name:'client'};
   if(h==='/care') return {name:'care'};
   if(h==='/overhead') return {name:'overhead'};
+  if(h==='/steth') return {name:'steth'};
   if(h==='/members') return {name:'members'};
   if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
   return {name:'list'};
