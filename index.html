@@ -2600,18 +2600,12 @@ async function saveImage(which,data,idOverride){
   const race=await Promise.race([w.then(function(){return 'ok';}).catch(function(e){return e||new Error('write');}),
     new Promise(function(r){setTimeout(function(){r('slow');},2200);})]);
   if(race&&race!=='ok'&&race!=='slow') throw race;
-  if(race==='slow'){
-    w.catch(function(e){
-      S.imgFail={which:which,data:data,id:id,msg:saveFailMsg(e,data)};
-      if(S.draft&&S.draft.id===id) render();
-      toast(saveFailMsg(e,data),11000);
-    });
-  }
   if(S.draft&&S.draft.id===id){
     S.draft[which]=mine;
     if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
   }
-  return mine;
+  /* acked=false means the write is still in flight: the caller must not claim it saved */
+  return {img:mine, acked:(race==='ok'), done:w};
 }
 function imgFailMsg(file,e){
   e=e||{};
@@ -2652,13 +2646,32 @@ async function handleImage(which,file){
     if(st&&st.phase==='save') setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'});
   },2500);
   try{
-    const saved=await saveImage(which,data,id0);
-    clearTimeout(pendT);
+    const res=await saveImage(which,data,id0);
+    const saved=res.img;
     if(S.draft&&S.draft.id===id0) S.draft[which]=saved;
-    S.imgFail=null;
-    setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
-    toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
-    if(S.draft&&S.draft.id===id0) render();
+    if(res.acked){
+      clearTimeout(pendT);
+      S.imgFail=null;
+      setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+      toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+      if(S.draft&&S.draft.id===id0) render();
+    }else{
+      /* server has not acknowledged yet: hold at pending, then follow the real write */
+      clearTimeout(pendT);
+      setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'});
+      res.done.then(function(){
+        S.imgFail=null;
+        setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+        toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+        if(S.draft&&S.draft.id===id0) render();
+      }).catch(function(e){
+        setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'});
+        const m=saveFailMsg(e,data);
+        S.imgFail={which:which,data:data,id:id0,msg:m};
+        if(S.draft&&S.draft.id===id0) render();
+        toast(m,11000);
+      });
+    }
   }catch(e){
     clearTimeout(pendT);
     setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'});
@@ -2674,13 +2687,30 @@ async function retryImageSave(){
   setUp(f.which,{phase:'save',pct:88,label:'بحفظ على السيرفر…'});
   const pendT=setTimeout(function(){ const st=upS(f.which); if(st&&st.phase==='save') setUp(f.which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'}); },2500);
   try{
-    const saved=await saveImage(f.which,f.data,f.id);
-    clearTimeout(pendT);
-    S.imgFail=null;
+    const res=await saveImage(f.which,f.data,f.id);
+    const saved=res.img;
     if(S.draft&&S.draft.id===f.id) S.draft[f.which]=saved;
-    setUp(f.which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
-    toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
-    render();
+    if(res.acked){
+      clearTimeout(pendT);
+      S.imgFail=null;
+      setUp(f.which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+      toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+      render();
+    }else{
+      clearTimeout(pendT);
+      setUp(f.which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'});
+      res.done.then(function(){
+        S.imgFail=null;
+        setUp(f.which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+        toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+        render();
+      }).catch(function(e){
+        setUp(f.which,{phase:'failed',pct:0,label:'مش اتحفظت'});
+        S.imgFail=Object.assign({},f,{msg:saveFailMsg(e,f.data)});
+        render();
+        toast(S.imgFail.msg,11000);
+      });
+    }
   }catch(e){
     clearTimeout(pendT);
     setUp(f.which,{phase:'failed',pct:0,label:'مش اتحفظت'});
@@ -2821,11 +2851,24 @@ async function cropApply(){
   setUp(which,{phase:'save',pct:88,label:'بحفظ على السيرفر…'});
   const pendT=setTimeout(function(){ const st=upS(which); if(st&&st.phase==='save') setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'}); },2500);
   try{
-    const saved=await saveImage(which,data);
-    clearTimeout(pendT);
+    const res=await saveImage(which,data);
+    const saved=res.img;
     if(S.draft){ S.draft[which]=saved; render(); }
-    setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
-    toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
+    if(res.acked){
+      clearTimeout(pendT);
+      setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+      toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
+    }else{
+      clearTimeout(pendT);
+      setUp(which,{phase:'pending',pct:92,label:'مستني تأكيد السيرفر…'});
+      res.done.then(function(){
+        setUp(which,{phase:'saved',pct:100,label:'اتحفظت على السيرفر'});
+        toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
+      }).catch(function(e){
+        setUp(which,{phase:'failed',pct:0,label:'مش اتحفظت'});
+        toast(saveFailMsg(e,data),11000);
+      });
+    }
   }
   catch(err){
     clearTimeout(pendT);
