@@ -102,6 +102,14 @@ a{color:#0f6d68}
 .tabs .ico{width:21px;height:21px;display:block}
 .toast{position:fixed;inset-inline:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;background:#16323c;color:#fff;border-radius:13px;padding:11px 14px;font-size:13.5px;text-align:center;box-shadow:0 10px 30px -12px #000;opacity:0;transform:translateY(8px);transition:.22s;pointer-events:none}
 .toast.on{opacity:1;transform:none}
+.uprog{position:fixed;inset-inline:12px;bottom:calc(126px + env(safe-area-inset-bottom));z-index:70;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px -18px #000;padding:11px 13px;display:none}
+.uprog.on{display:block}
+.uprog .upr-t{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;margin-bottom:7px}
+.uprog .upr-p{font-weight:700;font-variant-numeric:tabular-nums}
+.uprog .upr-k{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.uprog .upr-f{height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .25s ease}
+.errbar{background:#fdecec;color:#8a1b2a;border:1px solid #f3c2c2;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.6;display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}
+[data-theme="dark"] .errbar{background:#3a1e22;color:#ffd9dc;border-color:#5c2b31}
 .mask{position:fixed;inset:0;background:rgba(14,26,32,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:680px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
 .sheet h3{font-size:16px;margin-bottom:10px}
@@ -381,6 +389,43 @@ const norm=e=>String(e||'').trim().toLowerCase();
 
 let toastT=null;
 function toast(msg,ms){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),ms||2600);}
+/* upload progress: the bar stays on screen from the moment a photo is picked
+   until the server write comes back, so nobody has to guess whether it is working */
+let uprogT=null;
+function uprogEl(){
+  let e=document.getElementById('uprog');
+  if(!e){
+    e=document.createElement('div'); e.id='uprog'; e.className='uprog';
+    e.innerHTML='<div class="upr-t"><span class="upr-l"></span><span class="upr-p"></span></div><div class="upr-k"><div class="upr-f"></div></div>';
+    document.body.appendChild(e);
+  }
+  return e;
+}
+function imgProg(p,label){
+  const e=uprogEl();
+  clearTimeout(uprogT);
+  if(p===null||p<0){ e.classList.remove('on'); return; }
+  e.classList.add('on');
+  const pct=Math.max(0,Math.min(100,Math.round(p*100)));
+  e.querySelector('.upr-f').style.width=pct+'%';
+  if(label) e.querySelector('.upr-l').textContent=label;
+  e.querySelector('.upr-p').textContent=pct+'%';
+  if(pct>=100) uprogT=setTimeout(()=>{e.classList.remove('on');},700);
+}
+function saveFailMsg(e,data){
+  e=e||{};
+  const code=String(e.code||e.name||'');
+  const kb=data?Math.round(data.length*0.75/1024):0;
+  const sz=kb?' ('+kb+' كيلو)':'';
+  if(code==='doc-too-big') return 'الصورة مش اتحفظت'+sz+': بيانات الصنف عدّت الحد المسموح في قاعدة البيانات. جرّب صورة أصغر أو امسح الصورة التانية.';
+  if(code==='permission-denied') return 'السيرفر رفض يحفظ الصورة (صلاحيات). اتأكد إن حسابك مسموح له بالتعديل.';
+  if(code==='unavailable'||code==='deadline-exceeded'||code==='network-request-failed') return 'النت فصل والصورة مش وصلت للسيرفر. الصورة لسه معروضة، دوس «حاول تحفظ تاني» لما النت يرجع.';
+  if(code==='resource-exhausted'||code==='quota-exceeded') return 'الحد المسموح في قاعدة البيانات خلص. الصورة مش اتحفظت، جرّب بعد شوية.';
+  if(code==='invalid-argument') return 'السيرفر رفض بيانات الصورة'+sz+'. جرّب صورة تانية.';
+  if(code==='unauthenticated') return 'الجلسة خلصت. اعمل خروج ودخول تاني وجرّب.';
+  if(code==='no-product') return 'الصنف اتقفل قبل ما الصورة تتسجل. افتح الصنف تاني وجرّب.';
+  return 'الصورة مش اتحفظت'+sz+'. السبب: '+(code||e.message||'مش معروف')+'. جرّب تاني، ولو فضلت المشكلة ابعتلي الرسالة دي.';
+}
 
 function parseCfg(raw){
   const t=String(raw||'').replace(/\u200f|\u200e/g,'');
@@ -972,6 +1017,7 @@ function viewProduct(){
     '</div></div>';
 
   h+='<div class="wrap">';
+  if(S.imgFail) h+='<div class="errbar"><span>'+esc(S.imgFail.msg||'الصورة مش اتحفظت')+'</span><button class="btn sm" data-a="retryimg">حاول تحفظ تاني</button></div>';
   if(S.editing) h+='<div class="ok">التعديل بيتحفظ لوحده. أي حد تاني معاه حساب هيشوفه على طول.</div>';
   h+='<div class="card pad">'+imgBox('big','الصورة الكبيرة',100)+imgBox('small','الصورة الصغيرة',50)+'</div>';
 
@@ -1362,6 +1408,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='doinvite'){await doInvite();}
   else if(a==='trcol'){S.trCol=!S.trCol;render();}
   else if(a==='theme'){setTheme(t.dataset.v);}
+  else if(a==='retryimg'){await retryImageSave();}
   else if(a==='crop'){cropOpen(t.dataset.w);}
   else if(a==='cropsave'){cropApply();}
   else if(a==='cropcancel'){cropClose();}
@@ -1479,7 +1526,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
-  else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;render();}
+  else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
   else if(a==='new'){await newProduct();}
   else if(a==='undo'){
@@ -1524,9 +1571,17 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='rmimg'){
     const w=t.dataset.w;
+    const before=S.draft[w];
     S.draft[w]={};
-    await setDoc(doc(S.db,'products',S.draft.id),{[w]:null},{merge:true});
-    toast('اتمسحت');render();
+    S.imgFail=null;
+    try{
+      await setDoc(doc(S.db,'products',S.draft.id),{[w]:null},{merge:true});
+      toast('اتمسحت');render();
+    }catch(e){
+      S.draft[w]=before||{};
+      render();
+      toast('مش قادر أمسح الصورة: '+(e.code||e.message||'مش معروف')+'. جرّب تاني.',9000);
+    }
   }
   else if(a==='qclear'){S.filter.q='';render();}
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
@@ -2072,12 +2127,13 @@ function imgFromUrl(u){
     im.src=u;
   });
 }
-function readViaReader(file){
+function readViaReader(file,onp){
   return new Promise((res,rej)=>{
     let done=false;
     const fr=new FileReader();
     const t=setTimeout(()=>{if(done)return;done=true;try{fr.abort();}catch(e){}rej(Object.assign(new Error('read'),{code:'timeout'}));},IMG_READ_MS);
     const fin=(fn,v)=>{if(done)return;done=true;clearTimeout(t);fn(v);};
+    fr.onprogress=ev=>{try{if(onp&&ev&&ev.lengthComputable&&ev.total) onp(ev.loaded/ev.total);}catch(e){}};
     fr.onload=()=>fin(res,new Uint8Array(fr.result));
     fr.onerror=()=>fin(rej,Object.assign(new Error('read'),{code:'unreadable',err:(fr.error&&fr.error.name)||''}));
     fr.onabort=()=>fin(rej,Object.assign(new Error('read'),{code:'unreadable',err:'abort'}));
@@ -2087,12 +2143,12 @@ function readViaReader(file){
 /* Read every byte the picker handed us. Some Android pickers give back a content
    URI whose stream stops early; we compare against the size the picker reported and
    try two more read routes before calling it unreadable. */
-async function readAll(file){
+async function readAll(file,onp){
   const want=(file&&file.size)||0;
   const routes={};
   let best=null;
   const take=(name,b)=>{ routes[name]=b?b.length:'err'; if(b&&(!best||b.length>best.length))best=b; };
-  try{ take('reader',await readViaReader(file)); }catch(e){ routes.reader='err'; }
+  try{ take('reader',await readViaReader(file,onp)); }catch(e){ routes.reader='err'; }
   try{ take('arrayBuffer',new Uint8Array(await file.arrayBuffer())); }catch(e){ routes.arrayBuffer='err'; }
   if(!best||(want&&best.length<want)){
     try{ take('slice',new Uint8Array(await file.slice(0,file.size).arrayBuffer())); }catch(e){ routes.slice='err'; }
@@ -2169,15 +2225,19 @@ function encodeCanvas(cv,spec){
   }
   return data;
 }
-async function compressFile(file,spec){
-  const rd=await readAll(file);
+async function compressFile(file,spec,onp){
+  const rep=p=>{try{onp&&onp(p);}catch(e){}};
+  const rd=await readAll(file,f=>rep(0.04+0.36*f));
   const bytes=rd.bytes, kind=sniffImage(bytes);
   if(kind==='empty') throw Object.assign(new Error('empty'),{code:'empty',kind:'empty',got:0,want:rd.want});
   if(rd.want&&bytes.length<rd.want) throw Object.assign(new Error('truncated'),{code:'truncated',kind:kind,got:bytes.length,want:rd.want});
   if(kind==='pdf'||kind==='psd'||kind==='ftyp') throw Object.assign(new Error('notimage'),{code:'notimage',kind:kind,got:bytes.length,want:rd.want});
+  rep(0.45);
   let img=null;
   try{ img=await decodeBytes(bytes,spec.max,kind); }
   catch(e){ throw Object.assign(e,{got:bytes.length,want:rd.want,kind:kind}); }
+  rep(0.62);
+  await new Promise(r=>setTimeout(r,40));   /* let the bar paint before the heavy canvas work */
   try{
     const scale=Math.min(1,spec.max/Math.max(img.w,img.h));
     let w=Math.max(1,Math.round(img.w*scale)), h=Math.max(1,Math.round(img.h*scale));
@@ -2201,11 +2261,13 @@ async function shrinkDataUrl(u,target){
   cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
   return encodeCanvas(cv,{max:max,q:0.7,target:target});
 }
-async function saveImage(which,data){
-  if(!S.draft) return;
-  const cur=S.draft[which]||{};
+async function saveImage(which,data,idOverride){
+  const id=(idOverride||(S.draft&&S.draft.id)||'');
+  if(!id) throw Object.assign(new Error('no product'),{code:'no-product'});
+  const live=!!(S.draft&&S.draft.id===id);
+  const cur=(live&&S.draft[which])||{};
   const otherKey=which==='big'?'small':'big';
-  const other=S.draft[otherKey]||null;
+  const other=(live&&S.draft[otherKey])||null;
   let mine=cleanObj({u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos});
   const theirsBase=(other&&other.u)?cleanObj({u:other.u,w:other.w,pos:other.pos}):null;
   let theirs=theirsBase;
@@ -2224,11 +2286,12 @@ async function saveImage(which,data){
   const payload={}; payload[which]=mine; payload.updatedAt=serverTimestamp();
   if(theirs&&theirsBase&&theirs.u!==theirsBase.u) payload[otherKey]=theirs;
   await ensureVersion();
-  await setDoc(doc(S.db,'products',S.draft.id),payload,{merge:true});
-  S.draft[which]=mine;
-  if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
-  toast('اتحفظت ('+Math.round(mine.u.length*0.75/1024)+' كيلو)');
-  render();
+  await setDoc(doc(S.db,'products',id),payload,{merge:true});
+  if(S.draft&&S.draft.id===id){
+    S.draft[which]=mine;
+    if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
+  }
+  return mine;
 }
 function imgFailMsg(file,e){
   e=e||{};
@@ -2249,14 +2312,53 @@ function imgFailMsg(file,e){
 async function handleImage(which,file){
   if(!S.draft||!file) return;
   if(file.size>IMG_MAX_BYTES){ toast('الصورة كبيرة أوي ('+Math.round(file.size/1048576)+' ميجا). أقصى حجم ٤٠ ميجا، جرّب صورة أصغر.',6000); return; }
-  toast('بضغط الصورة…',4000);
+  const id0=S.draft.id;
   const spec=which==='big'?{max:1200,q:0.72,target:220*1024}:{max:800,q:0.7,target:80*1024};
+  S.imgFail=null;
+  imgProg(0.02,'بقرا الصورة…');
   let data=null;
   histPush(true);
-  try{ data=await compressFile(file,spec); }
-  catch(e){ toast(imgFailMsg(file,e),9000); return; }
-  try{ await saveImage(which,data); }
-  catch(e){ toast(saveFailMsg(e,data),9000); }
+  try{ data=await compressFile(file,spec,p=>imgProg(p,p<0.4?'بقرا الصورة…':'بضغط الصورة…')); }
+  catch(e){ imgProg(-1); toast(imgFailMsg(file,e),9000); return; }
+  /* show it in its place right away, then write it to the product */
+  if(S.draft&&S.draft.id===id0){
+    const cur=S.draft[which]||{};
+    S.draft[which]=cleanObj({u:data,w:cur.w||(which==='big'?100:20),pos:cur.pos});
+    render();
+  }
+  imgProg(0.9,'بحفظ على السيرفر…');
+  try{
+    const saved=await saveImage(which,data,id0);
+    if(S.draft&&S.draft.id===id0) S.draft[which]=saved;
+    S.imgFail=null;
+    imgProg(1,'اتحفظت');
+    toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+    if(S.draft&&S.draft.id===id0) render();
+  }catch(e){
+    imgProg(-1);
+    const msg=saveFailMsg(e,data);
+    S.imgFail={which:which,data:data,id:id0,msg:msg};
+    if(S.draft&&S.draft.id===id0) render();
+    toast(msg,11000);
+  }
+}
+async function retryImageSave(){
+  const f=S.imgFail;
+  if(!f||!f.data) return;
+  imgProg(0.9,'بحفظ على السيرفر…');
+  try{
+    const saved=await saveImage(f.which,f.data,f.id);
+    S.imgFail=null;
+    if(S.draft&&S.draft.id===f.id) S.draft[f.which]=saved;
+    imgProg(1,'اتحفظت');
+    toast('اتحفظت ('+Math.round(saved.u.length*0.75/1024)+' كيلو)');
+    render();
+  }catch(e){
+    imgProg(-1);
+    S.imgFail=Object.assign({},f,{msg:saveFailMsg(e,f.data)});
+    render();
+    toast(S.imgFail.msg,11000);
+  }
 }
 /* ---------- crop an uploaded image ---------- */
 const CROP={which:null,mode:null,corner:null,rect:null,px:0,py:0,start:null};
@@ -2387,7 +2489,9 @@ async function cropApply(){
   const data=encodeCanvas(cv,cropSpec(which));
   cropClose();
   toast('بضغط الصورة…',4000);
-  try{ await saveImage(which,data); }catch(err){ toast('مش قادر أحفظ الصورة المقصوصة'); }
+  imgProg(0.9,'بحفظ على السيرفر…');
+  try{ await saveImage(which,data); imgProg(1,'اتحفظت'); toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)'); }
+  catch(err){ imgProg(-1); toast(saveFailMsg(err,data),11000); }
 }
 
 /* ---------- drag the logo badge over the main image (edit mode) ---------- */
