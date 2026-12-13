@@ -184,6 +184,21 @@ a{color:#0f6d68}
 pre.rules.wrapurl{white-space:pre-wrap;word-break:break-all}
 pre.rules{background:#16323c;color:#d8e6e4;border-radius:12px;padding:12px;font-size:11px;line-height:1.6;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace}
 .loginbox{max-width:420px;margin:0 auto;padding-top:24px}
+/* ---- login wave (palette tokens only) ---- */
+.lgwrap{position:relative}
+.lgwrap .lgB{display:none}
+.lgwrap.b .lgA{display:none}
+.lgwrap.b .lgB{display:block}
+.lgwave{position:fixed;inset:0;z-index:90;pointer-events:none;color:var(--accent);
+  transform:translateY(103%);transition:transform .47s cubic-bezier(.62,.02,.38,1);will-change:transform}
+.lgwave.up{transform:translateY(0)}
+.lgwave.down{transform:translateY(-103%)}
+.lgwave svg{position:absolute;inset-inline:0;bottom:calc(100% - 1px);width:100%;height:46px;display:block}
+.lgwave svg path{fill:currentColor}
+@media (prefers-reduced-motion: reduce){.lgwave{transition-duration:.01s}}
+.lgB .wrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.65}
+.lgB .wrow:last-child{border-bottom:0}
+.lgB .wnum{flex:0 0 22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-fg);font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:700}
 .logo{width:52px;height:52px;border-radius:15px;background:#0f4c5c;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:14px}
 hr{border:0;border-top:1px solid #eeeae2;margin:14px 0}
 .list{background:#fff;border-radius:16px;overflow:hidden}
@@ -671,9 +686,23 @@ function tabs(){
 }
 
 /* ---------- login ---------- */
+function waveSwap(){
+  const w=document.getElementById('lgwave'), g=document.getElementById('lgwrap');
+  if(!w||!g||w.dataset.busy==='1') return;
+  w.dataset.busy='1';
+  w.classList.remove('down'); w.classList.add('up');
+  setTimeout(function(){
+    g.classList.toggle('b');
+    w.classList.remove('up'); w.classList.add('down');
+    setTimeout(function(){
+      w.style.transition='none'; w.classList.remove('down'); void w.offsetWidth; w.style.transition='';
+      w.dataset.busy='0';
+    },500);
+  },480);
+}
 function viewLogin(){
   const signup=S.authMode==='up';
-  return '<div class="wrap"><div class="loginbox">'+
+  const A='<div class="lgA">'+
    '<div class="logo">🩺</div>'+
    '<h1 style="font-size:20px;margin-bottom:4px">كتالوج السكرابس</h1>'+
    '<div class="mini" style="margin-bottom:16px">'+esc(S.cfg.projectId)+'</div>'+
@@ -689,7 +718,24 @@ function viewLogin(){
    '<div class="hint" style="text-align:center;margin-top:14px">'+
      'الحساب بيتعمل بكود دعوة بس. لو معاك كود، اضغط الزرار اللي فوق واختار باسورد بتاعك. ولو نسيت الباسورد، صاحب الكتالوج يبعتلك كود جديد.'+
    '</div>'+
-   '</div></div>';
+   '<div style="height:6px"></div>'+
+   '<button class="btn ghost wide" data-a="wave">إيه الكتالوج ده؟</button>'+
+   '</div>';
+  const B='<div class="lgB">'+
+   '<div class="logo">🩺</div>'+
+   '<h1 style="font-size:20px;margin-bottom:4px">الكتالوج بيشتغل إزاي</h1>'+
+   '<div class="mini" style="margin-bottom:16px">صور وأصناف ومقاسات في مكان واحد</div>'+
+   '<div class="card pad">'+
+   '<div class="wrow"><span class="wnum">١</span><span>الدخول بكود دعوة بس، ومفيش تسجيل حساب مفتوح. صاحب الكتالوج هو اللي بيبعت الكود.</span></div>'+
+   '<div class="wrow"><span class="wnum">٢</span><span>كل صنف بصورة كبيرة وصورة لوجو، مع الماركة والألوان والمقاسات والسعر.</span></div>'+
+   '<div class="wrow"><span class="wnum">٣</span><span>أي تعديل بيتحفظ على السيرفر، وبيوصل لكل الأعضاء على طول.</span></div>'+
+   '</div>'+
+   '<div style="height:10px"></div>'+
+   '<button class="btn wide" data-a="wave">رجوع للدخول</button>'+
+   '</div>';
+  return '<div class="wrap"><div class="loginbox"><div class="lgwrap" id="lgwrap">'+A+B+
+   '<div class="lgwave" id="lgwave"><svg viewBox="0 0 100 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46 L0 26 C8 12 16 34 26 26 C36 18 44 36 54 28 C64 20 72 34 82 26 C90 20 96 24 100 22 L100 46 Z"/></svg></div>'+
+   '</div></div></div>';
 }
 
 function viewBlocked(){
@@ -1686,6 +1732,7 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='copyinvite'){copyText(S.inviteLink||'');toast('اتنسخ');}
   else if(a==='login'){doLogin();}
+  else if(a==='wave'){waveSwap();}
   else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.authorized=false;S.draft=null;S.editing=false;unsubAll();location.hash='#/';render();}
 
   else if(a==='copyrules'||a==='copyrules2'){
