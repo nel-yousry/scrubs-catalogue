@@ -15,7 +15,14 @@ h1,h2,h3,h4{margin:0;line-height:1.35;font-weight:700}
 p{margin:0 0 8px}
 a{color:#0f6d68}
 .wrap{max-width:680px;margin:0 auto;padding:12px 14px 96px}
-.bar{position:sticky;top:0;z-index:20;background:rgba(242,239,233,.92);backdrop-filter:blur(10px);border-bottom:1px solid #e2ddd3;padding:10px 14px 8px}
+.bar{position:sticky;top:0;z-index:20;background:rgba(242,239,233,.92);backdrop-filter:blur(10px);border-bottom:1px solid #e2ddd3;padding:10px 14px 8px;
+  transition:transform .26s cubic-bezier(.4,0,.2,1);will-change:transform}
+.bar.hide{transform:translateY(-104%)}
+@media (prefers-reduced-motion: reduce){.bar{transition:none}}
+.sechead{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
+.sechead .sec-t{font-size:15px;font-weight:700;flex:1}
+.sec-empty{padding:18px 10px;text-align:center}
+.sec-empty .big{font-size:26px;margin-bottom:6px}
 .bar .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gbtn{white-space:nowrap}
 .hbar{display:flex;align-items:center;gap:11px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);padding:13px 15px;margin:9px 0;cursor:pointer;font-family:inherit;font-size:15px;color:var(--text);text-align:start;-webkit-appearance:none;appearance:none}
@@ -895,11 +902,34 @@ function newBrandDialog(){
   });
 }
 
+function pcardHtml(p){
+    const big=p.big&&p.big.u, small=p.small&&p.small.u;
+    const bigSafe=imgSrc(big), smallSafe=imgSrc(small);
+    const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
+    return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
+      '<div class="imgs"><div class="inner">'+
+        (bigSafe?'<img class="big" src="'+esc(bigSafe)+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
+        (smallSafe?'<img class="lgobadge" style="'+logoStyle(p)+'" src="'+esc(smallSafe)+'" alt="">':'')+
+      '</div></div>'+
+      '<div class="body"><h3>'+esc(name)+'</h3>'+
+      (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
+      (val(p,'price')?'<div class="row"><span class="price">'+esc(val(p,'price'))+' جنيه</span></div>':'')+
+      '<div class="row">'+
+        (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
+        (val(p,'gender')?'<span class="tag g">'+esc(val(p,'gender'))+'</span>':'')+
+        (val(p,'pocket')?'<span class="tag">'+esc(val(p,'pocket'))+'</span>':'')+
+      '</div>'+
+      '<div class="row">'+
+        (val(p,'colours')?'<span class="mini">'+esc(val(p,'colours').split('،').length)+' لون</span>':'')+
+        (val(p,'sizes')?'<span class="mini">· '+esc(val(p,'sizes'))+'</span>':'')+
+      '</div></div></div>';
+}
+
 function viewList(){
-  const ps=filtered();
+  const ps=filtered().filter(p=>String(p.cat||'')!=='stethoscopes');
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
-  let h='<div class="bar"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
+  let h='<div class="bar" id="hdr"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
     (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+'</div>'+
@@ -928,6 +958,18 @@ function viewList(){
     '<button class="hbar" data-a="go" data-r="overhead"><span class="hb-ico">🧾</span><span class="hb-t">قائمة الأوفر هيد</span><span class="hb-a">‹</span></button>'+
   '</div>';
 
+  const steth=filtered().filter(p=>String(p.cat||'')==='stethoscopes');
+  h+='<div class="wrap wide" style="padding-bottom:0">'+
+    '<div class="sechead"><span class="sec-t">السماعات الطبية</span>'+
+    (canEdit()?'<button class="btn sm" data-a="new" data-cat="stethoscopes">+ صنف</button>':'')+
+    '</div>'+
+    (steth.length
+      ? '<div class="grid">'+steth.map(pcardHtml).join('')+'</div>'
+      : '<div class="empty sec-empty"><div class="big">🩺</div>مفيش أصناف في قسم السماعات الطبية لسه.'+
+        (canEdit()?'<div style="height:12px"></div><button class="btn ghost" data-a="new" data-cat="stethoscopes">ضيف أول سماعة</button>':'')+
+        '</div>')+
+  '</div>';
+
   if(!ps.length){
     h+='<div class="wrap"><div class="empty"><div class="big">🧺</div>'+
       (S.products.length?'مفيش نتايج للفلتر ده.':'الكتالوج فاضي لسه.')+
@@ -936,28 +978,7 @@ function viewList(){
       '</div></div>';
     return h;
   }
-  h+='<div class="wrap wide"><div class="grid">'+ps.map(p=>{
-    const big=p.big&&p.big.u, small=p.small&&p.small.u;
-    const bigSafe=imgSrc(big), smallSafe=imgSrc(small);
-    const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
-    return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
-      '<div class="imgs"><div class="inner">'+
-        (bigSafe?'<img class="big" src="'+esc(bigSafe)+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
-        (smallSafe?'<img class="lgobadge" style="'+logoStyle(p)+'" src="'+esc(smallSafe)+'" alt="">':'')+
-      '</div></div>'+
-      '<div class="body"><h3>'+esc(name)+'</h3>'+
-      (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
-      (val(p,'price')?'<div class="row"><span class="price">'+esc(val(p,'price'))+' جنيه</span></div>':'')+
-      '<div class="row">'+
-        (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
-        (val(p,'gender')?'<span class="tag g">'+esc(val(p,'gender'))+'</span>':'')+
-        (val(p,'pocket')?'<span class="tag">'+esc(val(p,'pocket'))+'</span>':'')+
-      '</div>'+
-      '<div class="row">'+
-        (val(p,'colours')?'<span class="mini">'+esc(val(p,'colours').split('،').length)+' لون</span>':'')+
-        (val(p,'sizes')?'<span class="mini">· '+esc(val(p,'sizes'))+'</span>':'')+
-      '</div></div></div>';
-  }).join('')+'</div></div>';
+  h+='<div class="wrap wide"><div class="grid">'+ps.map(pcardHtml).join('')+'</div></div>';
   return h;
 }
 
@@ -1750,7 +1771,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
-  else if(a==='new'){await newProduct();}
+  else if(a==='new'){await newProduct(t.dataset.cat||'');}
   else if(a==='undo'){
     const v=S.versions[0];
     showConfirm('تراجع عن آخر تعديل','هترجع بيانات وصور الصنف زي ما كانت قبل تعديل '+fmtWhen(v&&v.at)+'. أي تعديل اتعمل بعد كده هيضيع.',undoLast,'رجّع');
@@ -2036,6 +2057,16 @@ document.addEventListener('pointerup',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointercancel',()=>{clearTimeout(cpkT);},{passive:true});
 document.addEventListener('pointermove',ev=>{
   if(cpkXY&&(Math.abs(ev.clientX-cpkXY.x)>25||Math.abs(ev.clientY-cpkXY.y)>25)) clearTimeout(cpkT);
+},{passive:true});
+let __hdrY=0;
+window.addEventListener('scroll',()=>{
+  const bar=document.getElementById('hdr'); if(!bar) return;
+  const y=window.scrollY||document.documentElement.scrollTop||0;
+  if(y<50){ bar.classList.remove('hide'); __hdrY=y; return; }
+  const dy=y-__hdrY;
+  if(Math.abs(dy)<6) return;
+  if(dy>0) bar.classList.add('hide'); else bar.classList.remove('hide');
+  __hdrY=y;
 },{passive:true});
 window.addEventListener('scroll',ev=>{
   if(!S.filter.colourOpen&&!S.filter.colour) return;
@@ -2350,12 +2381,14 @@ function saveSchema(){
   },600);
 }
 
-async function newProduct(){
+async function newProduct(cat){
   const order=Math.max(0,...S.products.map(p=>p.order||0))+1;
   const v={}; (S.schema||[]).forEach(f=>v[f.id]='');
   try{
     const ref=doc(collection(S.db,'products'));
-    await setDoc(ref,{v,order,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),by:S.user.email});
+    const base={v,order,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),by:S.user.email};
+    if(cat) base.cat=cat;
+    await setDoc(ref,base);
     S.editing=true; S.draft=null; location.hash='#/p/'+ref.id;
   }catch(e){toast('مش قادر أضيف: '+(e.code||e.message));}
 }
