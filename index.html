@@ -761,6 +761,46 @@ function showPrompt(title,ph,cb,val){
   d.addEventListener('click',function(ev){const b=ev.target.closest('[data-p]'); if(!b) return; done(b.dataset.p==='ok');});
   inp.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault(); done(true);}});
 }
+function priceNum(p){
+  const raw=String(val(p,'price')==null?'':val(p,'price')).trim();
+  const n=Number(raw.replace(/[^\d.]/g,''));
+  return {raw:raw,n:(raw!==''&&isFinite(n)&&n>0)?n:null};
+}
+function bulkPreview(brand,amt){
+  const ps=brandUse(brand);
+  if(!ps.length) return toast('الماركة دي ملهاش أصناف');
+  const rows=ps.map(p=>{
+    const pr=priceNum(p);
+    const next=(pr.n!==null)?Math.round((pr.n+amt)*100)/100:null;
+    return {id:p.id,name:String(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم'),old:pr.n,
+      next:(next!==null&&next>0)?next:null, why:(pr.n===null?'no-price':'too-low')};
+  });
+  const go=rows.filter(r=>r.next!==null), skip=rows.filter(r=>r.next===null);
+  if(!go.length) return toast('مفيش صنف في الماركة دي له سعر يتعدل');
+  const diff=Math.round(go.reduce((a,r)=>a+(r.next-r.old),0)*100)/100;
+  let html='<div style="max-height:44vh;overflow:auto;direction:rtl"><table style="width:100%;font-size:12.5px;border-collapse:collapse">'+
+    '<tr style="color:#5d6b73"><th style="text-align:start;padding:4px 0">الصنف</th><th>قبل</th><th>بعد</th></tr>';
+  rows.forEach(r=>{
+    html+='<tr style="border-top:1px solid rgba(0,0,0,.08)"><td style="padding:5px 2px">'+esc(r.name)+'</td>'+
+      '<td style="text-align:center;white-space:nowrap">'+(r.old!==null?r.old:'—')+'</td>'+
+      '<td style="text-align:center;white-space:nowrap;font-weight:700">'+(r.next!==null?r.next:(r.why==='no-price'?'هيتخطى (مفيش سعر)':'هيتخطى (هيبقى صفر)'))+'</td></tr>';
+  });
+  html+='</table></div><div style="margin-top:10px;font-size:12.5px;line-height:1.7">هيتغير <b>'+go.length+'</b> صنف'+
+    (skip.length?' · هيتخطى <b>'+skip.length+'</b> صنف ملهاش سعر':'')+'<br>إجمالي الفرق: <b>'+diff+'</b> جنيه</div>';
+  showChoice('معاينة تعديل سعر «'+brand+'»',html,[
+    {label:'طبّق على '+go.length+' صنف',cb:function(){bulkApply(go);}},
+    {label:'إلغاء',ghost:true}
+  ]);
+}
+async function bulkApply(rows){
+  let ok=0,fail=0;
+  for(const r of rows){
+    try{ await setDoc(doc(S.db,'products',r.id),{v:{price:String(r.next)},updatedAt:serverTimestamp()},{merge:true}); ok++; }
+    catch(e){ fail++; }
+  }
+  toast('اتغيّر سعر '+ok+' صنف'+(fail?' · فشل '+fail+' صنف':''),8000);
+  render();
+}
 function newBrandDialog(){
   showPrompt('تسجيل ماركة جديدة','اسم الماركة زي ما هو مكتوب عند المورد',async function(name){
     try{
@@ -1265,6 +1305,13 @@ function viewSettings(){
       '<button class="btn wide" data-a="brandadd">أضف الماركة للقايمة</button>'+
       '<div style="height:8px"></div><button class="btn ghost wide" data-a="brandscan">ضيف الماركات اللي في الأصناف ومش في القايمة</button>'+
       '<div class="hint">مسح ماركة بيشيلها من القايمة بس، والأصناف اللي بتستخدمها بتفضل زي ما هي ومش بتتكسر.</div></div>';
+
+    h+='<div class="sec">تعديل سعر بالجملة</div><div class="card pad">'+
+      '<div class="field"><label>الماركة</label><select id="bulkbrand"><option value="">— اختار ماركة —</option>'+
+        brandsAll().map(b=>'<option value="'+esc(b)+'">'+esc(b)+' ('+brandUse(b).length+' صنف)</option>').join('')+'</select></div>'+
+      '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
+      '<button class="btn wide" data-a="bulkpreview">معاينة قبل التنفيذ</button>'+
+      '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div></div>';
   }
 
   h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
@@ -1709,6 +1756,14 @@ document.addEventListener('click',async ev=>{
         catch(e){ toast('مش قادر أمسح الماركة: '+(e.code||e.message||'مش معروف'),9000); }
       },'امسح من القايمة');
   }
+  else if(a==='bulkpreview'){
+    const bs=document.getElementById('bulkbrand'), ai=document.getElementById('bulkamt');
+    const brand=bs?bs.value:'', raw=ai?ai.value.trim():'';
+    if(!brand) return toast('اختار ماركة الأول');
+    const amt=Number(String(raw).replace(/[^\d.\-]/g,''));
+    if(!raw||!isFinite(amt)||amt===0) return toast('اكتب مبلغ صح، وميكونش صفر');
+    bulkPreview(brand,amt);
+  }
   else if(a==='brandscan'){
     const miss=brandsMissing();
     if(!miss.length) return toast('مفيش ماركات ناقصة، القايمة فيها كل اللي في الأصناف');
@@ -1717,9 +1772,9 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
   else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
-  else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}S.filter.colour=t.dataset.v;S.filter.colourOpen=true;S.filter.colourClosed=false;render();}
-  else if(a==='fbrand'){S.filter.brand=t.dataset.v;render();}
-  else if(a==='fgender'){S.filter.gender=t.dataset.v;render();}
+  else if(a==='fcolour'){if(cpkFired){cpkFired=false;return;}const cv=t.dataset.v||'';S.filter.colour=(cv&&norm(S.filter.colour)===norm(cv))?'':cv;S.filter.colourOpen=true;S.filter.colourClosed=false;render();}
+  else if(a==='fbrand'){const v=t.dataset.v||'';S.filter.brand=(v&&norm(S.filter.brand)===norm(v))?'':v;render();}
+  else if(a==='fgender'){const v=t.dataset.gv||t.dataset.v||'';S.filter.gender=(v&&norm(S.filter.gender)===norm(v))?'':v;render();}
   else if(a==='clearfilter'){S.filter={q:'',brand:'',gender:'',colour:'',colourOpen:false,colourClosed:false};render();}
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
