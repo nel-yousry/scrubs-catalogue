@@ -2478,8 +2478,18 @@ async function saveImage(which,data,idOverride){
   if(total()>1048576-50000) throw Object.assign(new Error('too big'),{code:'doc-too-big'});
   const payload={}; payload[which]=mine; payload.updatedAt=serverTimestamp();
   if(theirs&&theirsBase&&theirs.u!==theirsBase.u) payload[otherKey]=theirs;
-  await ensureVersion();
-  await setDoc(doc(S.db,'products',id),payload,{merge:true});
+  ensureVersion().catch(function(){});   /* snapshot is built now, written in the background */
+  const w=setDoc(doc(S.db,'products',id),payload,{merge:true});
+  const race=await Promise.race([w.then(function(){return 'ok';}).catch(function(e){return e||new Error('write');}),
+    new Promise(function(r){setTimeout(function(){r('slow');},2200);})]);
+  if(race&&race!=='ok'&&race!=='slow') throw race;
+  if(race==='slow'){
+    w.catch(function(e){
+      S.imgFail={which:which,data:data,id:id,msg:saveFailMsg(e,data)};
+      if(S.draft&&S.draft.id===id) render();
+      toast(saveFailMsg(e,data),11000);
+    });
+  }
   if(S.draft&&S.draft.id===id){
     S.draft[which]=mine;
     if(payload[otherKey]&&theirs) S.draft[otherKey]=theirs;
@@ -2683,7 +2693,12 @@ async function cropApply(){
   cropClose();
   toast('بضغط الصورة…',4000);
   imgProg(0.9,'بحفظ على السيرفر…');
-  try{ await saveImage(which,data); imgProg(1,'اتحفظت'); toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)'); }
+  try{
+    const saved=await saveImage(which,data);
+    if(S.draft){ S.draft[which]=saved; render(); }
+    imgProg(1,'اتحفظت');
+    toast('اتحفظت ('+Math.round(data.length*0.75/1024)+' كيلو)');
+  }
   catch(err){ imgProg(-1); toast(saveFailMsg(err,data),11000); }
 }
 
