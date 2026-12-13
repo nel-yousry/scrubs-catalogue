@@ -30,6 +30,13 @@ a{color:#0f6d68}
 .hbar .hb-t{flex:1;font-weight:700}
 .hbar .hb-a{color:var(--muted);font-size:18px;line-height:1}
 .hbar .hb-n{font-size:12px;color:var(--muted);background:var(--surface2);border-radius:var(--r-pill);padding:2px 8px}
+.rorow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;margin-bottom:8px;box-shadow:var(--sh)}
+.rorow .ron{flex:0 0 26px;height:26px;border-radius:50%;background:var(--surface2);color:var(--muted);font-size:12px;display:grid;place-items:center;font-weight:700}
+.rorow .roname{flex:1;font-size:13.5px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rorow .robtn{flex:0 0 auto;width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:17px;display:grid;place-items:center;-webkit-appearance:none;appearance:none;cursor:pointer}
+.rorow .robtn:disabled{opacity:.35}
+.rosavebar{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 14px;background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.rohint{font-size:12.5px;color:var(--muted);margin:2px 0 12px;line-height:1.7}
 .careposter{display:block;width:100%;height:auto;border-radius:14px}
 .colourpanel .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cpk{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -397,7 +404,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, reorder:false, roIds:[], me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, up:{}
 };
@@ -927,14 +934,36 @@ function pcardHtml(p){
       '</div></div></div>';
 }
 
+function viewReorder(){
+  const byId={}; S.products.forEach(p=>byId[p.id]=p);
+  const ids=S.roIds.filter(id=>byId[id]);
+  let h='<div class="bar"><div class="top"><div><h1>ترتيب الأصناف</h1><div class="sub">'+ids.length+' صنف</div></div>'+
+    '<button class="btn sm" data-a="rosave">حفظ الترتيب</button>'+
+    '<button class="btn ghost sm gbtn" data-a="rocancel">إلغاء</button></div></div>';
+  h+='<div class="wrap"><div class="rohint">حرّك الصنف لفوق أو لتحت بالسهمين. الترتيب مش بيتغير عند الناس غير لما تدوس «حفظ الترتيب».</div>';
+  h+=ids.map((id,i)=>{
+    const p=byId[id];
+    const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
+    return '<div class="rorow"><span class="ron">'+(i+1)+'</span><span class="roname">'+esc(name)+'</span>'+
+      '<button class="robtn" data-a="romove" data-id="'+esc(id)+'" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="فوق">↑</button>'+
+      '<button class="robtn" data-a="romove" data-id="'+esc(id)+'" data-dir="1"'+(i===ids.length-1?' disabled':'')+' aria-label="تحت">↓</button>'+
+    '</div>';
+  }).join('');
+  h+='<div class="rosavebar"><button class="btn wide" data-a="rosave">حفظ الترتيب</button></div>';
+  h+='</div>';
+  return h;
+}
+
 function viewList(){
+  if(S.reorder) return viewReorder();
   const ps=filtered().filter(p=>String(p.cat||'')!=='stethoscopes');
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar" id="hdr"><div class="top"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
     (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
-    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+'</div>'+
+    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+
+    (canEdit()?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -1780,6 +1809,14 @@ document.addEventListener('click',async ev=>{
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
   else if(a==='new'){await newProduct(t.dataset.cat||'');}
+  else if(a==='reorder'){S.reorder=true;S.roIds=S.products.slice().sort((x,y)=>(x.order||0)-(y.order||0)).map(p=>p.id);render();window.scrollTo(0,0);}
+  else if(a==='rocancel'){S.reorder=false;S.roIds=[];render();}
+  else if(a==='romove'){
+    const id=t.dataset.id, dir=+t.dataset.dir;
+    const i=S.roIds.indexOf(id), j=i+dir;
+    if(i>=0&&j>=0&&j<S.roIds.length){ const tmp=S.roIds[i]; S.roIds[i]=S.roIds[j]; S.roIds[j]=tmp; render(); }
+  }
+  else if(a==='rosave'){await saveReorder();}
   else if(a==='undo'){
     const v=S.versions[0];
     showConfirm('تراجع عن آخر تعديل','هترجع بيانات وصور الصنف زي ما كانت قبل تعديل '+fmtWhen(v&&v.at)+'. أي تعديل اتعمل بعد كده هيضيع.',undoLast,'رجّع');
@@ -2387,6 +2424,27 @@ function saveSchema(){
     try{await setDoc(doc(S.db,'meta','schema'),{fields:S.schema,updatedAt:serverTimestamp()},{merge:true});}
     catch(e){toast('مش قادر أحفظ الخانات');}
   },600);
+}
+
+async function saveReorder(){
+  if(!S.reorder) return;
+  const ids=S.roIds.slice();
+  if(!ids.length){ S.reorder=false; render(); return; }
+  try{
+    const batch=writeBatch(S.db);
+    let changed=0;
+    ids.forEach((id,i)=>{
+      const p=S.products.find(x=>x.id===id);
+      if(!p) return;
+      if((p.order||0)!==i+1){ batch.update(doc(S.db,'products',id),{order:i+1}); changed++; }
+    });
+    if(changed){ await batch.commit(); }
+    S.reorder=false; S.roIds=[];
+    toast(changed?'اتحفظ الترتيب':'الترتيب زي ما هو');
+    render();
+  }catch(e){
+    toast('مش قادر أحفظ الترتيب: '+(e.code||e.message));
+  }
 }
 
 async function newProduct(cat){
