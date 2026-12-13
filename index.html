@@ -416,6 +416,7 @@ function setUp(k,patch){
   S.up[k]=Object.assign({phase:'idle',pct:0,label:''},S.up[k]||{},patch);
   clearTimeout(upClearT[k]);
   renderUp();
+  if((S.up[k].phase==='saved'||S.up[k].phase==='failed')&&S.editing) render();
   if(S.up[k].phase==='saved') upClearT[k]=setTimeout(function(){ upClear(k); },2600);
 }
 function upClear(k){
