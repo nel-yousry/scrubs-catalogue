@@ -530,7 +530,7 @@ function rulesText(email){
 "    }\n"+
 "    function isMember() {\n"+
 "      return request.auth != null && (isAdmin() ||\n"+
-"        (memberExists() && myMember().blocked != true && myStatus() == 'approved'));\n"+
+"        (memberExists() && (!myMember().keys().hasAny(['blocked']) || myMember().blocked != true) && myStatus() == 'approved'));\n"+
 "    }\n"+
 "    function roleOf() {\n"+
 "      return isAdmin() ? 'manage' : (isMember() ? (myMember().keys().hasAny(['role']) ? myMember().role : 'view') : 'none');\n"+
@@ -557,17 +557,7 @@ function rulesText(email){
 "            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinedAt','lastSeen']));\n"+
 "    }\n"+
 "    match /invites/{code} {\n"+
-"      allow get: if true;\n"+
-"      allow list: if canManage();\n"+
-"      allow create, delete: if canManage();\n"+
-"      allow update: if canManage()\n"+
-"        || (resource.data.registered == false && resource.data.spent == false\n"+
-"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['spent','spentAt'])\n"+
-"            && request.resource.data.spent == true)\n"+
-"        || (request.auth != null && request.auth.token.email == resource.data.authEmail\n"+
-"            && resource.data.registered == false\n"+
-"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registered','registeredAt'])\n"+
-"            && request.resource.data.registered == true);\n"+
+"      allow read, write: if canManage();\n"+
 "    }\n"+
 "  }\n"+
 "}";
@@ -1462,11 +1452,12 @@ function displayUser(m){
   const prev=prevNameOf(m);
   return prev&&norm(prev)!==norm(u)?(u+' ('+prev+')'):u;
 }
-function memberStateBadge(u,blocked){
-  const inv=latestInvite(u);
-  let st=inv?(inv.registered?'<span class="badge" style="background:#e3f3ea;color:#0f6d68">اتسجل ✓</span>'
-    :(inv.spent?'<span class="badge" style="background:#fdf1e0;color:#a2630a">اتفتح ومكملش</span>'
-    :'<span class="badge b-ready">كود جاهز</span>')):'<span class="badge b-none">مفيش كود</span>';
+function memberStateBadge(u,blocked,status){
+  /* account states only — the invite-era badges are retired */
+  let st='';
+  if(status==='pending') st='<span class="badge" style="background:#fdf1e0;color:#a2630a">مستني موافقة</span>';
+  else if(status==='rejected') st='<span class="badge" style="background:#fdeceb;color:#a5271f">مرفوض</span>';
+  else st='<span class="badge" style="background:#e3f3ea;color:#0f6d68">مقبول</span>';
   if(blocked) st+=' <span class="badge" style="background:#fdeceb;color:#a5271f">موقوف</span>';
   return st;
 }
@@ -1573,9 +1564,9 @@ function viewMembers(){
     const u=displayUser({...m,email:mid});
     const role=m.role||'view';
     const blocked=!!m.blocked;
-    const joined=m.joinedAt?fmtDate(m.joinedAt):'لسه مسجلش';
+    const joined=m.joinedAt?fmtDate(m.joinedAt):'—';
     const me=mid===em;
-    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(u)+'</span>'+(me?'<span class="badge">إنت</span>':'')+memberStateBadge(u,blocked)+'</div>'+
+    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(u)+'</span>'+(me?'<span class="badge">إنت</span>':'')+memberStateBadge(u,blocked,m.status||'approved')+'</div>'+
       '<div class="mini" style="margin:4px 0 8px">'+roleLabel(role)+' · انضم: '+esc(joined)+'</div>'+
       '<div class="mact">'+
       (me?'':'<select data-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
@@ -2037,7 +2028,7 @@ document.addEventListener('click',async ev=>{
     try{
       if(a==='approve'){
         const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
-        await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',approvedAt:serverTimestamp()});
+        await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',blocked:false,approvedAt:serverTimestamp()});
         toast('اتقبل');
       }else{
         await updateDoc(doc(S.db,'members',e),{status:'rejected',rejectedAt:serverTimestamp()});
