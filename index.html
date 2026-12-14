@@ -227,6 +227,8 @@ hr{border:0;border-top:1px solid #eeeae2;margin:14px 0}
 .imgbox.clean .none{border:1px dashed var(--line);border-radius:14px;padding:36px 0;background:var(--surface2)}
 .imgbox.clean img{border-radius:14px}
 .pcard .row .price{font-size:14.5px}
+.pcard .fabchips{margin-top:1px;margin-bottom:-13px;row-gap:2px}
+.pcard .fabchips .tag{font-size:10px;padding:1px 7px;line-height:1.5}
 /* ---------- design layer: tokens, light + dark ---------- */
 :root{
   --bg:#f4f4f5;--surface:#ffffff;--surface2:#f7f7f8;--text:#111214;--muted:#71757b;--line:#e8e8ea;
@@ -1006,12 +1008,12 @@ function pcardHtml(p){
         (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
         (val(p,'gender')?'<span class="tag g">'+esc(val(p,'gender'))+'</span>':'')+
         (val(p,'pocket')?'<span class="tag">'+esc(val(p,'pocket'))+'</span>':'')+
-        fabricNames(p).map(function(x){return '<span class="tag fb">'+esc(x)+'</span>';}).join('')+
       '</div>'+
       '<div class="row">'+
         (val(p,'colours')?'<span class="mini">'+esc(val(p,'colours').split('،').length)+' لون</span>':'')+
         (val(p,'sizes')?'<span class="mini">· '+esc(val(p,'sizes'))+'</span>':'')+
       '</div>'+
+      (function(){const f=fabricNames(p);return f.length?'<div class="row fabchips">'+f.map(function(x){return '<span class="tag">'+esc(x)+'</span>';}).join('')+'</div>':'';})()+
       '</div></div>';
 }
 
