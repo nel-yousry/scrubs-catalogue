@@ -375,7 +375,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <script type="module">
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updateEmail, updatePassword } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
@@ -631,6 +631,54 @@ function roleLabel(r){return r==='manage'?'إدارة الأعضاء':(r==='edit
 function tsMs(v){if(!v) return 0;if(typeof v==='number') return v;if(v.seconds) return v.seconds*1000;if(v.toMillis) return v.toMillis();return 0;}
 function fmtDate(v){const ms=tsMs(v);if(!ms) return '';const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 
+/* products arrive in pages so the first ones show up fast: the first page is live,
+   the rest is fetched in the background, then the whole collection is live again */
+const PROD_PAGE=6;
+let prodUnsub=null, prodFull=false;
+function mergeProducts(docs){
+  const byId={};
+  S.products.forEach(p=>byId[p.id]=p);
+  docs.forEach(d=>{ byId[d.id]=Object.assign({id:d.id},d.data()); });
+  S.products=Object.keys(byId).map(k=>byId[k]).sort((a,b)=>(a.order||0)-(b.order||0));
+}
+function subscribeProducts(){
+  if(prodUnsub){ try{prodUnsub();}catch(e){} prodUnsub=null; }
+  prodFull=false;
+  prodUnsub=onSnapshot(query(collection(S.db,'products'),orderBy('order'),limit(PROD_PAGE)),sn=>{
+    mergeProducts(sn.docs);
+    maybeSeedBrands();
+    if(!S.editing) render();
+    if(!prodFull){
+      const last=sn.docs[sn.docs.length-1];
+      if(last) loadRestOfProducts(last); else attachFullProducts();
+    }
+  },err=>{console.warn(err);});
+  S.unsub.push(function(){ if(prodUnsub){try{prodUnsub();}catch(e){} prodUnsub=null;} });
+}
+async function loadRestOfProducts(cursor){
+  try{
+    for(let i=0;i<80;i++){
+      const snap=await getDocs(query(collection(S.db,'products'),orderBy('order'),startAfter(cursor),limit(PROD_PAGE)));
+      if(!snap.docs.length) break;
+      mergeProducts(snap.docs);
+      if(!S.editing) render();
+      cursor=snap.docs[snap.docs.length-1];
+      if(snap.docs.length<PROD_PAGE) break;
+    }
+  }catch(e){ console.warn('rest products',e); }
+  attachFullProducts();
+}
+function attachFullProducts(){
+  if(prodFull) return;
+  prodFull=true;
+  if(prodUnsub){ try{prodUnsub();}catch(e){} prodUnsub=null; }
+  prodUnsub=onSnapshot(query(collection(S.db,'products'),orderBy('order')),sn=>{
+    S.products=sn.docs.map(d=>({id:d.id,...d.data()}));
+    maybeSeedBrands();
+    if(!S.editing) render();
+  },err=>{console.warn(err);});
+}
+
 function subscribeAll(){
   unsubAll();
   S.unsub.push(onSnapshot(doc(S.db,'meta','schema'),sn=>{
@@ -638,11 +686,7 @@ function subscribeAll(){
     S.schema=d&&Array.isArray(d.fields)?d.fields:JSON.parse(JSON.stringify(DEFAULT_FIELDS));
     if(!S.editing) render();
   },err=>{console.warn(err);}));
-  S.unsub.push(onSnapshot(query(collection(S.db,'products'),orderBy('order')),sn=>{
-    S.products=sn.docs.map(d=>({id:d.id,...d.data()}));
-    maybeSeedBrands();
-    if(!S.editing) render();
-  },err=>{console.warn(err);}));
+  subscribeProducts();
   S.unsub.push(onSnapshot(doc(S.db,'meta','brands'),sn=>{
     const d=sn.data();
     S.brandsLoaded=true; S.brandsExists=sn.exists();
