@@ -404,7 +404,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, up:{}
 };
@@ -522,12 +522,18 @@ function rulesText(email){
 "    function myMember() {\n"+
 "      return get(/databases/$(database)/documents/members/$(request.auth.token.email)).data;\n"+
 "    }\n"+
+"    function memberExists() {\n"+
+"      return request.auth != null && exists(/databases/$(database)/documents/members/$(request.auth.token.email));\n"+
+"    }\n"+
+"    function myStatus() {\n"+
+"      return myMember().keys().hasAny(['status']) ? myMember().status : 'approved';\n"+
+"    }\n"+
 "    function isMember() {\n"+
 "      return request.auth != null && (isAdmin() ||\n"+
-"        (exists(/databases/$(database)/documents/members/$(request.auth.token.email)) && myMember().blocked != true));\n"+
+"        (memberExists() && myMember().blocked != true && myStatus() == 'approved'));\n"+
 "    }\n"+
 "    function roleOf() {\n"+
-"      return isAdmin() ? 'manage' : (isMember() ? myMember().role : 'none');\n"+
+"      return isAdmin() ? 'manage' : (isMember() ? (myMember().keys().hasAny(['role']) ? myMember().role : 'view') : 'none');\n"+
 "    }\n"+
 "    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }\n"+
 "    function canManage() { return roleOf() == 'manage'; }\n"+
@@ -540,9 +546,14 @@ function rulesText(email){
 "    match /members/{id} {\n"+
 "      allow get: if request.auth != null && (request.auth.token.email == id || canManage());\n"+
 "      allow list: if canManage();\n"+
-"      allow create, delete: if canManage();\n"+
+"      allow delete: if canManage();\n"+
+"      allow create: if canManage()\n"+
+"        || (request.auth != null && request.auth.token.email == id\n"+
+"            && request.resource.data.keys().hasOnly(['status','requestedAt'])\n"+
+"            && request.resource.data.status == 'pending');\n"+
 "      allow update: if canManage()\n"+
 "        || (request.auth != null && request.auth.token.email == id\n"+
+"            && resource.data.keys().hasAny(['status']) == false\n"+
 "            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinedAt','lastSeen']));\n"+
 "    }\n"+
 "    match /invites/{code} {\n"+
@@ -591,6 +602,10 @@ async function checkAccess(){
     const msnap=await getDoc(doc(S.db,'members',em));
     S.me=msnap.exists()?msnap.data():null;
   }catch(e){S.me=null;meCode=(e&&e.code)||'unknown';}
+  const st=S.me?(S.me.status||'approved'):'none';
+  S.pending=(st==='pending');
+  S.rejected=(st==='rejected');
+  if(S.pending||S.rejected){S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
   if(S.me&&S.me.blocked){S.blocked=true;S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
   if(meCode&&!isDenied(meCode)){
     /* the connection failed, not the permission: never tell a member they are unauthorised */
@@ -714,12 +729,12 @@ function render(){
   if(S.booting||S.retrying){app.innerHTML='<div class="wrap"><div class="empty">لحظة…</div></div>';return;}
   setTimeout(syncUndoBtns,0);
   if(S.route.name==='invite'&&!S.authorized){
-    const code=S.route.code||'';
-    if(!code){S.inviteState='enter';}
-    else if(S.inviteCode!==code){S.inviteCode=code;S.inviteDoc=null;S.inviteState='loading';setTimeout(()=>loadInvite(code),0);}
-    app.innerHTML=viewInvite();return;
+    /* invites are retired: an old link must never start or grant access */
+    app.innerHTML=viewInviteRetired();return;
   }
   if(!S.user){app.innerHTML=viewLogin();return;}
+  if(S.pending){app.innerHTML=viewPending();return;}
+  if(S.rejected){app.innerHTML=viewRejected();return;}
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
   let body='';
@@ -775,10 +790,11 @@ function viewLogin(){
    (signup?'':'<label class="remember"><input type="checkbox" id="remember"'+(S.remember?' checked':'')+'><span>تسجيل الدخول تلقائيًا</span></label>')+
    '<button class="btn wide" data-a="login">'+(signup?'إنشاء حساب':'دخول')+'</button>'+
    '<div style="height:10px"></div>'+
-   '<button class="btn ghost wide" data-a="goinvite"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6z"/><path d="M13 5v14"/></svg>معاك كود دعوة؟ ادخل من هنا</button>'+
+   '<button class="btn ghost wide" data-a="authmode">'+(signup?'عندك حساب؟ سجّل دخول':'معندكش حساب؟ اعمل حساب جديد')+'</button>'+
    '</div>'+
    '<div class="hint" style="text-align:center;margin-top:14px">'+
-     'الحساب بيتعمل بكود دعوة بس. لو معاك كود، اضغط الزرار اللي فوق واختار باسورد بتاعك. ولو نسيت الباسورد، صاحب الكتالوج يبعتلك كود جديد.'+
+     (signup?'اعمل حساب باسم مستخدم وباسورد بتاعك. الحساب بيستنى موافقة نل قبل ما يفتح الكتالوج.'
+            :'ادخل باسم المستخدم والباسورد بتاعك. لو نسيت الباسورد، كلم نل.')+
    '</div>'+
    '<div style="height:6px"></div>'+
    '<button class="btn ghost wide" data-a="wave">إيه الكتالوج ده؟</button>'+
@@ -788,7 +804,7 @@ function viewLogin(){
    '<h1 style="font-size:20px;margin-bottom:4px">الكتالوج بيشتغل إزاي</h1>'+
    '<div class="mini" style="margin-bottom:16px">صور وأصناف ومقاسات في مكان واحد</div>'+
    '<div class="card pad">'+
-   '<div class="wrow"><span class="wnum">١</span><span>الدخول بكود دعوة بس، ومفيش تسجيل حساب مفتوح. صاحب الكتالوج هو اللي بيبعت الكود.</span></div>'+
+   '<div class="wrow"><span class="wnum">١</span><span>بتعمل حساب بنفسك من شاشة الدخول، والكتالوج بيفتح بعد ما نل يقبل الطلب. مفيش أكواد دعوة.</span></div>'+
    '<div class="wrow"><span class="wnum">٢</span><span>كل صنف بصورة كبيرة وصورة لوجو، مع الماركة والألوان والمقاسات والسعر.</span></div>'+
    '<div class="wrow"><span class="wnum">٣</span><span>أي تعديل بيتحفظ على السيرفر، وبيوصل لكل الأعضاء على طول.</span></div>'+
    '</div>'+
@@ -808,6 +824,23 @@ function viewBlocked(){
    '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button></div></div>';
 }
 
+function viewPending(){
+  return '<div class="wrap"><div class="loginbox"><div class="logo">⏳</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">حسابك مستني موافقة</h1>'+
+   '<p>عملت حساب باسم <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b>، والطلب وصل لنل. أول ما يقبله، هتدخل الكتالوج على طول.</p>'+
+   '<p class="hint">مفيش وصول للكتالوج قبل الموافقة، ومفيش حاجة محتاج تعملها دلوقتي غير إنك تستنى.</p>'+
+   '<div style="height:10px"></div><button class="btn wide" data-a="recheck">اتأكد تاني</button>'+
+   '<div style="height:8px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>'+
+   '</div></div>';
+}
+function viewRejected(){
+  return '<div class="wrap"><div class="loginbox"><div class="logo">🚫</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">طلبك اترفض</h1>'+
+   '<p>حساب <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b> مش مسموح له بالكتالوج.</p>'+
+   '<p class="hint">لو ده حصل بالغلط، كلم نل.</p>'+
+   '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button>'+
+   '</div></div>';
+}
 function viewNoAccess(){
   return '<div class="wrap"><div class="loginbox"><div class="logo">🔒</div>'+
    '<h1 style="font-size:18px;margin-bottom:8px">الحساب ده مش مصرّح له</h1>'+
@@ -1510,14 +1543,29 @@ function viewSettings(){
 
 function viewMembers(){
   const em=norm(S.user?S.user.email:'');
-  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+S.members.length+' حساب · الدعوات بتشتغل مرة واحدة</div></div></div></div><div class="wrap">';
-  h+='<div class="card pad"><div class="field"><label>ضيف زميل باسم مستخدم</label><input id="newmember" dir="ltr" inputmode="text" autocapitalize="none" spellcheck="false" placeholder="مثال: ahmed"></div>'+
-    '<div class="field"><label>الصلاحية</label><select id="newrole"><option value="edit">تعديل الكتالوج</option><option value="view">مشاهدة فقط</option><option value="manage">إدارة الأعضاء</option></select></div>'+
-    '<button class="btn wide" data-a="addmember">ضيف واعمل كود دعوة</button>'+
-    '<div class="hint">حروف إنجليزي وأرقام، ٣ حروف على الأقل. الكود بيتقفل أول ما يتفتح، فلو الزميل مكمّلش اعمل كود جديد.</div>'+
-    (S.inviteLink?'<div style="height:12px"></div><div class="field"><label>لينك الدعوة</label><pre class="rules wrapurl" style="font-size:10px;direction:ltr;white-space:pre-wrap;word-break:break-all">'+esc(S.inviteLink)+'</pre></div>'+
-      '<button class="btn wide" data-a="copyinvite">انسخ لينك الدعوة</button>':'')+
-    '</div>';
+  const pend=S.members.filter(m=>(m.status||'approved')==='pending');
+  const rej=S.members.filter(m=>(m.status||'approved')==='rejected');
+  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+S.members.length+' حساب · '+pend.length+' طلب مستني</div></div></div></div><div class="wrap">';
+  h+='<div class="sec">طلبات الانضمام</div><div class="card pad">';
+  if(!pend.length) h+='<div class="mini">مفيش طلبات جديدة.</div>';
+  pend.forEach(m=>{
+    const mid=norm(m.email||m.id);
+    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(displayUser({...m,email:mid}))+'</span><span class="badge">مستني موافقة</span></div>'+
+      '<div class="mini" style="margin:4px 0 8px">طلب في: '+esc(m.requestedAt?fmtDate(m.requestedAt):'—')+'</div>'+
+      '<div class="mact"><button class="btn sm" data-a="approve" data-e="'+esc(mid)+'">اقبل</button>'+
+      '<button class="btn ghost sm" data-a="reject" data-e="'+esc(mid)+'">ارفض</button></div></div>';
+  });
+  h+='</div>';
+  if(rej.length){
+    h+='<div class="sec">مرفوضين</div><div class="card pad">';
+    rej.forEach(m=>{
+      const mid=norm(m.email||m.id);
+      h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(displayUser({...m,email:mid}))+'</span><span class="badge">مرفوض</span></div>'+
+        '<div class="mact"><button class="btn ghost sm" data-a="approve" data-e="'+esc(mid)+'">اقبله بدل كده</button></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='<div class="card pad"><div class="hint">الزميل بيعمل حساب بنفسه من شاشة الدخول، وبيستنى موافقتك هنا قبل ما يشوف أي حاجة. الدعوات القديمة اتلغت ومبقاش ليها أي وصول.</div></div>';
   h+='<div class="sec">كل الأعضاء</div><div class="card pad">';
   if(!S.members.length) h+='<div class="mini">مفيش حد مضاف.</div>';
   S.members.forEach(m=>{
@@ -1532,7 +1580,7 @@ function viewMembers(){
       '<div class="mact">'+
       (me?'':'<select data-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
         '<button class="btn ghost sm" data-a="setrole" data-e="'+esc(mid)+'">حفظ الصلاحية</button>')+
-      '<button class="btn ghost sm" data-a="invite" data-e="'+esc(mid)+'" data-u="'+esc(u)+'">كود جديد</button>'+
+
       (me?'':'<button class="btn '+(blocked?'ghost':'danger')+' sm" data-a="'+(blocked?'unblockmember':'blockmember')+'" data-e="'+esc(mid)+'">'+(blocked?'رجّع الوصول':'أوقف الوصول')+'</button>'+
         '<button class="btn danger sm" data-a="rmmember" data-e="'+esc(mid)+'">امسح</button>')+
       '</div></div>';
@@ -1622,7 +1670,7 @@ function viewGuide(){
    '<div style="height:8px"></div><button class="btn ghost wide" data-a="copyrules">📋 انسخ</button>'+
    '<div class="hint" style="margin-top:8px">الإيميل اللي جوه القواعد هو اسم مستخدم صاحب الكتالوج (بيتكتب بصيغة إيميل داخلي)، وهو الوحيد اللي يقدر يضيف أو يشيل زمايل.</div></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تضيف زميل</h3>'+
-   '<p>من الإعدادات → اكتب اسم المستخدم بتاعه → اضغط "ضيف واعمل كود دعوة" → ابعتله اللينك اللي اتنسخ. هو يفتح اللينك ويختار باسورد بتاعه، وخلاص.</p><p class="hint">الكود بيشتغل مرة واحدة. لو اتفتح ومكمّلش، اضغط "كود جديد" جنب اسمه.</p></div>';
+   '<p>الزميل بيعمل حساب بنفسه من شاشة الدخول (اسم مستخدم وباسورد بتاعه). بعدها تلاقي طلبه في «الأعضاء» تحت «طلبات الانضمام»، وتدوس «اقبل» أو «ارفض».</p><p class="hint">قبل الموافقة الحساب مش قادر يقرأ أي حاجة من الكتالوج، والموافقة بتتم في قواعد الأمان على السيرفر مش في الشاشة بس.</p>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تشيل حد</h3>'+
    '<p>امسح اسمه من الإعدادات. أول ما يتشال مش هيقدر يقرأ أي حاجة، حتى لو لسه معاه الباسورد.</p></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">ملاحظات مهمة</h3>'+
@@ -1727,7 +1775,7 @@ document.addEventListener('click',async ev=>{
   const nav=r=>{location.hash=r==='list'?'#/':'#/'+r;};
   if(a==='retry'){retryAccess();return;}
   if(a==='authmode'){S.authMode=S.authMode==='up'?'in':'up';S.authErr='';render();}
-  else if(a==='goinvite'){S.inviteCode='';S.inviteDoc=null;S.inviteErr='';location.hash='#/invite';render();}
+  else if(a==='goinvite'){location.hash='#/invite';render();}
   else if(a==='tologin'){S.inviteState='';S.inviteDoc=null;S.inviteCode='';S.inviteErr='';location.hash='#/';render();}
   else if(a==='useinvite'){
     let v=String((document.getElementById('icode')||{}).value||'').trim();
@@ -1738,6 +1786,7 @@ document.addEventListener('click',async ev=>{
     S.inviteCode='';location.hash='#/invite/'+v;
   }
   else if(a==='doinvite'){await doInvite();}
+  else if(a==='recheck'){S.pending=false;S.rejected=false;await checkAccess();render();}
   else if(a==='trcol'){S.trCol=!S.trCol;render();}
   else if(a==='theme'){setTheme(t.dataset.v);}
   else if(a==='retryimg'){await retryImageSave();}
@@ -1838,7 +1887,7 @@ document.addEventListener('click',async ev=>{
       const code=newInviteCode();
       await setDoc(doc(S.db,'invites',code),{code:code,username:u,authEmail:ae,spent:false,registered:false,ts:Date.now(),createdAt:serverTimestamp(),createdBy:S.user.email});
       S.inviteLink=invitePath()+code;
-      copyText(S.inviteLink);toast('كود جديد اتنسخ — ابعتهوله',4000);render();
+      toast('الأكواد اتلغت — الزميل يعمل حساب بنفسه',4000);render();
     }catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
   }
   else if(a==='copyinvite'){copyText(S.inviteLink||'');toast('اتنسخ');}
@@ -1982,6 +2031,21 @@ document.addEventListener('click',async ev=>{
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
   else if(a==='exportread'){exportReadable();}
+  else if(a==='approve'||a==='reject'){
+    const e=norm(t.dataset.e);
+    if(!e) return;
+    try{
+      if(a==='approve'){
+        const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
+        await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',approvedAt:serverTimestamp()});
+        toast('اتقبل');
+      }else{
+        await updateDoc(doc(S.db,'members',e),{status:'rejected',rejectedAt:serverTimestamp()});
+        toast('اترفض');
+      }
+      render();
+    }catch(err){toast('مش قادر: '+(err.code||err.message));}
+  }
   else if(a==='addmember'){
     const el=document.getElementById('newmember');
     const u=norm(el?el.value:'');
@@ -2227,7 +2291,11 @@ async function doLogin(){
   S.busy=true;
   try{
     await setPersistence(S.auth,S.remember?browserLocalPersistence:browserSessionPersistence);
-    if(S.authMode==='up') await createUserWithEmailAndPassword(S.auth,e,p);
+    if(S.authMode==='up'){
+      await createUserWithEmailAndPassword(S.auth,e,p);
+      /* the account exists but has no access until Nel approves it */
+      try{ await setDoc(doc(S.db,'members',e),{status:'pending',requestedAt:serverTimestamp()}); }catch(err2){ console.warn('req',err2&&err2.code); }
+    }
     else await signInWithEmailAndPassword(S.auth,e,p);
     S.authErr='';
   }catch(err){S.authErr=authErrMsg(err.code,S.authMode);render();}
@@ -2261,6 +2329,13 @@ async function loadInvite(code){
   }
 }
 
+function viewInviteRetired(){
+  return '<div class="wrap"><div class="loginbox"><div class="logo">🎟️</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">الدعوات اتلغت</h1>'+
+   '<p>نظام أكواد الدعوة مبقاش شغال. عشان تدخل الكتالوج، اعمل حساب بنفسك من شاشة الدخول، ونل هيقبل الطلب.</p>'+
+   '<div style="height:10px"></div><button class="btn wide" data-a="tologin">روح لشاشة الدخول</button>'+
+   '</div></div>';
+}
 function viewInvite(){
   const st=S.inviteState||'loading';
   let inner='';
@@ -2281,7 +2356,7 @@ function viewInvite(){
      '<button class="btn wide" data-a="doinvite">خلّص التسجيل وادخل</button>'+
      (S.user?'<div style="height:10px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>':'')+
      '</div>'+
-     '<div class="hint" style="text-align:center;margin-top:14px">الباسورد ده بتاعك إنت ومحدش بيشوفه. لو نسيته، صاحب الكتالوج يبعتلك كود جديد.</div>';
+     '<div class="hint" style="text-align:center;margin-top:14px">الباسورد ده بتاعك إنت ومحدش بيشوفه. لو نسيته، كلم نل.</div>';
   }
   else if(st==='spent'){
     inner='<div class="card pad"><p>الكود ده اتفتح قبل كده ومحدش كمّل التسجيل، فبقى مقفول.</p><p class="hint">اطلب من نل يبعتلك كود دعوة جديد من الإعدادات.</p></div>'+
