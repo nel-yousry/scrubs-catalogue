@@ -227,6 +227,7 @@ hr{border:0;border-top:1px solid #eeeae2;margin:14px 0}
 .imgbox.clean .none{border:1px dashed var(--line);border-radius:14px;padding:36px 0;background:var(--surface2)}
 .imgbox.clean img{border-radius:14px}
 .pcard .row .price{font-size:14.5px}
+.pcard .fabline{font-size:10px;line-height:1.2;color:var(--muted);margin-top:0;margin-bottom:-12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ---------- design layer: tokens, light + dark ---------- */
 :root{
   --bg:#f4f4f5;--surface:#ffffff;--surface2:#f7f7f8;--text:#111214;--muted:#71757b;--line:#e8e8ea;
@@ -980,6 +981,20 @@ function newBrandDialog(){
   });
 }
 
+/* fabric names for the card line: names only, never percentages, never invented */
+function fabricNames(p){
+  const raw=String(val(p,'fabric')||'').trim();
+  if(!raw) return [];
+  const parts=raw.split(/[—–\-\/,،;؛|+]|\s+و\s+/).map(function(x){return x.trim();}).filter(Boolean);
+  const out=[];
+  parts.forEach(function(x){
+    let y=x.replace(/[٠-٩0-9]+([.,][٠-٩0-9]+)?\s*[%٪]/g,'').replace(/[٠-٩0-9]+([.,][٠-٩0-9]+)?/g,'').replace(/\s+/g,' ').trim();
+    if(!y) return;
+    if(out.indexOf(y)<0) out.push(y);
+  });
+  return out;
+}
+
 function pcardHtml(p){
     const big=p.big&&p.big.u, small=p.small&&p.small.u;
     const bigSafe=imgSrc(big), smallSafe=imgSrc(small);
@@ -1000,7 +1015,9 @@ function pcardHtml(p){
       '<div class="row">'+
         (val(p,'colours')?'<span class="mini">'+esc(val(p,'colours').split('،').length)+' لون</span>':'')+
         (val(p,'sizes')?'<span class="mini">· '+esc(val(p,'sizes'))+'</span>':'')+
-      '</div></div></div>';
+      '</div>'+
+      (function(){const f=fabricNames(p);return f.length?'<div class="fabline">'+esc(f.join(' · '))+'</div>':'';})()+
+      '</div></div>';
 }
 
 function viewReorder(){
@@ -3369,3 +3386,4 @@ render();
 </script>
 </body>
 </html>
+
