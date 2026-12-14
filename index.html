@@ -404,7 +404,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, reorder:false, roIds:[], me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, up:{}
 };
@@ -633,7 +633,7 @@ function fmtDate(v){const ms=tsMs(v);if(!ms) return '';const d=new Date(ms);retu
 
 /* products arrive in pages so the first ones show up fast: the first page is live,
    the rest is fetched in the background, then the whole collection is live again */
-const PROD_PAGE=6;
+const PROD_PAGE=(/slowtest/.test(location.search)?2:6);
 let prodUnsub=null, prodFull=false;
 function mergeProducts(docs){
   const byId={};
@@ -644,6 +644,7 @@ function mergeProducts(docs){
 function subscribeProducts(){
   if(prodUnsub){ try{prodUnsub();}catch(e){} prodUnsub=null; }
   prodFull=false;
+  S.prodLoading=true;
   prodUnsub=onSnapshot(query(collection(S.db,'products'),orderBy('order'),limit(PROD_PAGE)),sn=>{
     mergeProducts(sn.docs);
     maybeSeedBrands();
@@ -658,6 +659,7 @@ function subscribeProducts(){
 async function loadRestOfProducts(cursor){
   try{
     for(let i=0;i<80;i++){
+      if(/slowtest/.test(location.search)) await new Promise(function(r){ setTimeout(r,5000); });
       const snap=await getDocs(query(collection(S.db,'products'),orderBy('order'),startAfter(cursor),limit(PROD_PAGE)));
       if(!snap.docs.length) break;
       mergeProducts(snap.docs);
@@ -671,6 +673,7 @@ async function loadRestOfProducts(cursor){
 function attachFullProducts(){
   if(prodFull) return;
   prodFull=true;
+  S.prodLoading=false;
   if(prodUnsub){ try{prodUnsub();}catch(e){} prodUnsub=null; }
   prodUnsub=onSnapshot(query(collection(S.db,'products'),orderBy('order')),sn=>{
     S.products=sn.docs.map(d=>({id:d.id,...d.data()}));
@@ -1036,6 +1039,13 @@ function viewList(){
   '</div>';
 
   if(!ps.length){
+    /* while later groups are still on their way, an empty result is not final */
+    if(S.prodLoading){
+      h+='<div class="wrap"><div class="empty"><div class="big">⏳</div>بنجيب الأصناف… النتايج هتظهر أول ما توصل.'+
+        '<div style="height:8px"></div><div class="mini">الفلتر اللي اخترته شغال، والباقي بيتحمّل في الخلفية.</div>'+
+        '</div></div>';
+      return h;
+    }
     h+='<div class="wrap"><div class="empty"><div class="big">🧺</div>'+
       (S.products.length?'مفيش نتايج للفلتر ده.':'الكتالوج فاضي لسه.')+
       '<div style="height:14px"></div>'+
