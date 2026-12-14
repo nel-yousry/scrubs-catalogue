@@ -633,7 +633,7 @@ function fmtDate(v){const ms=tsMs(v);if(!ms) return '';const d=new Date(ms);retu
 
 /* products arrive in pages so the first ones show up fast: the first page is live,
    the rest is fetched in the background, then the whole collection is live again */
-const PROD_PAGE=(/slowtest/.test(location.search)?2:6);
+const PROD_PAGE=6;
 let prodUnsub=null, prodFull=false;
 function mergeProducts(docs){
   const byId={};
@@ -659,7 +659,6 @@ function subscribeProducts(){
 async function loadRestOfProducts(cursor){
   try{
     for(let i=0;i<80;i++){
-      if(/slowtest/.test(location.search)) await new Promise(function(r){ setTimeout(r,5000); });
       const snap=await getDocs(query(collection(S.db,'products'),orderBy('order'),startAfter(cursor),limit(PROD_PAGE)));
       if(!snap.docs.length) break;
       mergeProducts(snap.docs);
