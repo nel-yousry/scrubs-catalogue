@@ -401,7 +401,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <div id="toast" class="toast"></div>
 <script type="module">
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updateEmail, updatePassword } from 'firebase/auth';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
@@ -431,7 +431,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{}
 };
@@ -538,56 +538,61 @@ function parseCfg(raw){
   return cfg;
 }
 
-function rulesText(email){
-  const adm=email||('nel@'+USER_DOMAIN);
-  return "rules_version = '2';\n"+
-"service cloud.firestore {\n"+
-"  match /databases/{database}/documents {\n"+
-"    function isAdmin() {\n"+
-"      return request.auth != null && request.auth.token.email == '"+adm+"';\n"+
-"    }\n"+
-"    function myMember() {\n"+
-"      return get(/databases/$(database)/documents/members/$(request.auth.token.email)).data;\n"+
-"    }\n"+
-"    function memberExists() {\n"+
-"      return request.auth != null && exists(/databases/$(database)/documents/members/$(request.auth.token.email));\n"+
-"    }\n"+
-"    function myStatus() {\n"+
-"      return myMember().keys().hasAny(['status']) ? myMember().status : 'approved';\n"+
-"    }\n"+
-"    function isMember() {\n"+
-"      return request.auth != null && (isAdmin() ||\n"+
-"        (memberExists() && (!myMember().keys().hasAny(['blocked']) || myMember().blocked != true) && myStatus() == 'approved'));\n"+
-"    }\n"+
-"    function roleOf() {\n"+
-"      return isAdmin() ? 'manage' : (isMember() ? (myMember().keys().hasAny(['role']) ? myMember().role : 'view') : 'none');\n"+
-"    }\n"+
-"    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }\n"+
-"    function canManage() { return roleOf() == 'manage'; }\n"+
-"    match /products/{id} {\n"+
-"      allow read: if true;   /* the catalogue is public */\n"+
-"      allow write: if canEdit();\n"+
-"      match /versions/{vid} { allow read, write: if canEdit(); }\n"+
-"    }\n"+
-"    match /meta/{id} { allow read: if true; allow write: if canEdit(); }\n"+
-"    match /members/{id} {\n"+
-"      allow get: if request.auth != null && (request.auth.token.email == id || canManage());\n"+
-"      allow list: if canManage();\n"+
-"      allow delete: if canManage();\n"+
-"      allow create: if canManage()\n"+
-"        || (request.auth != null && request.auth.token.email == id\n"+
-"            && request.resource.data.keys().hasOnly(['status','requestedAt'])\n"+
-"            && request.resource.data.status == 'pending');\n"+
-"      allow update: if canManage()\n"+
-"        || (request.auth != null && request.auth.token.email == id\n"+
-"            && resource.data.keys().hasAny(['status']) == false\n"+
-"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinedAt','lastSeen']));\n"+
-"    }\n"+
-"    match /invites/{code} {\n"+
-"      allow read, write: if canManage();\n"+
-"    }\n"+
-"  }\n"+
-"}";
+function rulesText(){
+  /* the rules that actually run on the server. No email is written in them:
+     access comes from the members record, so adding or renaming an admin is a
+     data change, not a rules change. */
+  return [
+"rules_version = '2';",
+"service cloud.firestore {",
+"  match /databases/{database}/documents {",
+"",
+"    function signedIn() {",
+"      return request.auth != null && request.auth.token.email != null;",
+"    }",
+"    function myEmail() { return request.auth.token.email.lower(); }",
+"    function memberDoc() { return /databases/$(database)/documents/members/$(myEmail()); }",
+"    function hasMember() { return signedIn() && exists(memberDoc()); }",
+"    function mdata() { return get(memberDoc()).data; }",
+"    function statusOf() {",
+"      return hasMember() ? (mdata().keys().hasAny(['status']) ? mdata().status : 'approved') : 'none';",
+"    }",
+"    function isApproved() {",
+"      return hasMember() && statusOf() == 'approved'",
+"        && (!mdata().keys().hasAny(['blocked']) || mdata().blocked != true);",
+"    }",
+"    function roleOf() {",
+"      return isApproved() ? (mdata().keys().hasAny(['role']) ? mdata().role : 'view') : 'none';",
+"    }",
+"    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }",
+"    function canManage() { return roleOf() == 'manage'; }",
+"",
+"    match /products/{id} {",
+"      allow read: if true;",
+"      allow write: if canEdit();",
+"      match /versions/{vid} { allow read, write: if canEdit(); }",
+"    }",
+"    match /meta/{id} { allow read: if true; allow write: if canEdit(); }",
+"",
+"    match /members/{id} {",
+"      allow get: if signedIn() && (id == myEmail() || canManage());",
+"      allow list: if canManage();",
+"      allow create: if canManage()",
+"        || (signedIn() && id == myEmail()",
+"            && request.auth.token.email_verified == true",
+"            && request.resource.data.keys().hasOnly(['email','username','status','requestedAt'])",
+"            && request.resource.data.email == myEmail()",
+"            && request.resource.data.status == 'pending');",
+"      allow update: if canManage()",
+"        || (signedIn() && id == myEmail()",
+"            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username','lastSeen']));",
+"      allow delete: if canManage();",
+"    }",
+"",
+"    match /invites/{code} { allow read, write: if canManage(); }",
+"  }",
+"}"
+  ].join('\n');
 }
 
 function loadCfg(){
@@ -604,11 +609,15 @@ function boot(){
     S.user=u||null; S.booting=false;
     if(!u){
       /* the catalogue is public: no account needed to look at it */
-      S.guest=true;S.me=null;S.authorized=true;S.pending=false;S.rejected=false;S.blocked=false;S.accessLost=false;S.offlineErr=false;
+      S.guest=true;S.me=null;S.authorized=true;S.pending=false;S.rejected=false;S.blocked=false;S.accessLost=false;S.offlineErr=false;S.needVerify=false;
       if(['settings','fields','members','guide','overhead'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
       subscribeAll();render();return;
     }
     S.guest=false;
+    /* the "email confirmed" flag lives on the account itself, so read it fresh
+       every time before deciding what this person is allowed to see */
+    try{ await u.reload(); }catch(e){}
+    if(S.auth.currentUser) S.user=S.auth.currentUser;
     await checkAccess();
   });
 }
@@ -618,22 +627,41 @@ function unsubAll(){S.unsub.forEach(f=>{try{f();}catch(e){}});S.unsub=[];}
 const DENY_CODES=['permission-denied','unauthenticated','failed-precondition'];
 function isDenied(code){return DENY_CODES.indexOf(code)>=0;}
 async function checkAccess(){
-  S.authorized=false;S.blocked=false;S.offlineErr=false;S.accessErr='';
+  S.authorized=false;S.blocked=false;S.offlineErr=false;S.accessErr='';S.needVerify=false;
   const em=norm(S.user&&S.user.email);
+  const verified=!!(S.user&&S.user.emailVerified);
   let meCode='';
   try{
     const msnap=await getDoc(doc(S.db,'members',em));
     S.me=msnap.exists()?msnap.data():null;
   }catch(e){S.me=null;meCode=(e&&e.code)||'unknown';}
-  const st=S.me?(S.me.status||'approved'):'none';
-  S.pending=(st==='pending');
-  S.rejected=(st==='rejected');
-  if(S.pending||S.rejected){S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
-  if(S.me&&S.me.blocked){S.blocked=true;S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
   if(meCode&&!isDenied(meCode)){
     /* the connection failed, not the permission: never tell a member they are unauthorised */
     S.offlineErr=true;S.accessErr=meCode;render();return;
   }
+  if(!S.me){
+    if(!verified){
+      /* nothing is written for an address that has not been confirmed yet */
+      S.needVerify=true;unsubAll();render();return;
+    }
+    const uname=suggestUser();
+    try{
+      await setDoc(doc(S.db,'members',em),{email:em,username:uname,status:'pending',requestedAt:serverTimestamp()});
+      S.me={email:em,username:uname,status:'pending'};
+    }catch(e){
+      const c=(e&&e.code)||'';
+      if(c==='permission-denied'||c==='unauthenticated'){
+        /* the server refused: an earlier rejection is still on record */
+        try{const again=await getDoc(doc(S.db,'members',em));S.me=again.exists()?again.data():null;}catch(e2){}
+        if(!S.me){S.accessErr=c;S.authorized=false;unsubAll();render();return;}
+      }else{
+        S.offlineErr=true;S.accessErr=c;render();return;
+      }
+    }
+  }
+  const st=statusOf(S.me);
+  S.pending=(st==='pending');S.rejected=(st==='rejected');S.blocked=(st==='blocked');
+  if(S.pending||S.rejected||S.blocked){S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
   try{
     const snap=await getDoc(doc(S.db,'meta','schema'));
     S.authorized=true;S.offlineErr=false;S.accessErr='';
@@ -657,12 +685,31 @@ async function retryAccess(){
 }
 try{window.addEventListener('online',()=>{ if(S.user&&!S.authorized&&S.offlineErr) retryAccess(); });}catch(e){}
 
-function adminEmail(){const c=S.cfg||{};if(c.adminUser) return norm(c.adminUser)+'@'+USER_DOMAIN;return norm(c.adminEmail||'');}
-function isAdmin(){const a=adminEmail();return !!(a&&S.user&&norm(S.user.email)===a);}
 function userOk(v){return /^[a-z0-9][a-z0-9._-]{1,22}[a-z0-9]$/.test(norm(v));}
+/* a bare word still maps to the old internal address, so an older account keeps working */
 function userToEmail(v){const x=norm(v);if(!x) return '';if(x.indexOf('@')>=0) return x;if(!userOk(x)) return '';return x+'@'+USER_DOMAIN;}
 function emailToUser(e){const x=norm(e);return x.slice(-(USER_DOMAIN.length+1))==='@'+USER_DOMAIN?x.slice(0,-(USER_DOMAIN.length+1)):x;}
-function myRole(){if(isAdmin()) return 'manage';return (S.me&&S.me.role)||'view';}
+function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v||''));}
+function emailToLogin(raw){const x=norm(raw);if(!x) return '';return x.indexOf('@')>=0?x:userToEmail(x);}
+function suggestUser(){
+  const u=S.user||{};
+  const dn=String(u.displayName||'').trim();
+  if(dn) return dn;
+  const e=norm(u.email); const i=e.indexOf('@');
+  return i>0?e.slice(0,i):e;
+}
+function statusOf(m){
+  if(!m) return 'none';
+  const st=m.status;
+  if(st==='pending'||st==='approved'||st==='rejected'||st==='blocked') return st;
+  return m.blocked?'blocked':'approved';
+}
+function myRole(){
+  if(!S.me) return 'none';
+  if(statusOf(S.me)!=='approved') return 'none';
+  return S.me.role||'view';
+}
+function isAdmin(){return myRole()==='manage';}
 function canEdit(){const r=myRole();return r==='edit'||r==='manage';}
 function canManage(){return myRole()==='manage';}
 function roleLabel(r){return r==='manage'?'إدارة الأعضاء':(r==='edit'?'تعديل':'مشاهدة فقط');}
@@ -767,6 +814,7 @@ function render(){
   if(S.pending){app.innerHTML=viewPending();return;}
   if(S.rejected){app.innerHTML=viewRejected();return;}
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
+  if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
   if(S.guest&&['settings','fields','members','guide','overhead'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
   let body='';
@@ -819,16 +867,21 @@ function viewLogin(){
    '<div class="mini" style="margin-bottom:16px">'+esc(S.cfg.projectId)+'</div>'+
    '<div class="card pad">'+
    (S.authErr?'<div class="err">'+esc(S.authErr)+'</div>':'')+
-   '<div class="field"><label>البريد الإلكتروني</label><input id="email" inputmode="text" autocapitalize="none" spellcheck="false" dir="ltr" autocomplete="username" placeholder="اسم المستخدم" value="'+esc(S.lastEmail||'')+'"></div>'+
+   (S.authMsg?'<div class="ok">'+esc(S.authMsg)+'</div>':'')+
+   '<div class="field"><label>البريد الإلكتروني</label><input id="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" dir="ltr" autocomplete="username" placeholder="name@gmail.com" value="'+esc(S.lastEmail||'')+'"></div>'+
+   (signup?'<div class="field"><label>الاسم اللي يظهر للأعضاء</label><input id="dispname" dir="auto" autocapitalize="words" placeholder="مثال: محمد"></div>':'')+
    '<div class="field"><label>الباسورد</label><input id="pass" type="password" dir="ltr" autocomplete="'+(signup?'new-password':'current-password')+'"></div>'+
-   (signup?'':'<label class="remember"><input type="checkbox" id="remember"'+(S.remember?' checked':'')+'><span>تسجيل الدخول تلقائيًا</span></label>')+
+   (signup
+     ?'<div class="hint">هتبعتلك رسالة تأكيد على الإيميل. لازم تدوس على اللينك قبل ما طلبك يوصل.</div>'
+     :'<label class="remember"><input type="checkbox" id="remember"'+(S.remember?' checked':'')+'><span>تسجيل الدخول تلقائيًا</span></label>')+
    '<button class="btn wide" data-a="login">'+(signup?'إنشاء حساب':'دخول')+'</button>'+
+   (signup?'':'<div style="height:10px"></div><button class="btn ghost wide" data-a="forgot">نسيت الباسورد؟</button>')+
    '<div style="height:10px"></div>'+
    '<button class="btn ghost wide" data-a="authmode">'+(signup?'عندك حساب؟ سجّل دخول':'معندكش حساب؟ اعمل حساب جديد')+'</button>'+
    '</div>'+
    '<div class="hint" style="text-align:center;margin-top:14px">'+
-     (signup?'اعمل حساب باسم مستخدم وباسورد بتاعك. الحساب بيستنى موافقة نل قبل ما يفتح الكتالوج.'
-            :'ادخل باسم المستخدم والباسورد بتاعك. لو نسيت الباسورد، كلم نل.')+
+     (signup?'أي حد يقدر يعمل حساب. الحساب بيفضل معلّق ومش شايف حاجة غير لما نل يوافق عليه.'
+            :'ادخل بإيميلك والباسورد بتاعك. لو نسيت الباسورد، دوس «نسيت الباسورد؟».')+
    '</div>'+
    '<div style="height:6px"></div>'+
    '<button class="btn ghost wide" data-a="wave">إيه الكتالوج ده؟</button>'+
@@ -839,8 +892,8 @@ function viewLogin(){
    '<h1 style="font-size:20px;margin-bottom:4px">الكتالوج بيشتغل إزاي</h1>'+
    '<div class="mini" style="margin-bottom:16px">صور وأصناف ومقاسات في مكان واحد</div>'+
    '<div class="card pad">'+
-   '<div class="wrow"><span class="wnum">١</span><span>بتعمل حساب بنفسك من شاشة الدخول، والكتالوج بيفتح بعد ما نل يقبل الطلب. مفيش أكواد دعوة.</span></div>'+
-   '<div class="wrow"><span class="wnum">٢</span><span>كل صنف بصورة كبيرة وصورة لوجو، مع الماركة والألوان والمقاسات والسعر.</span></div>'+
+   '<div class="wrow"><span class="wnum">١</span><span>بتعمل حساب بإيميلك، وبتأكد الإيميل من الرسالة اللي بتجيلك.</span></div>'+
+   '<div class="wrow"><span class="wnum">٢</span><span>بعد التأكيد بس، طلبك بيوصل لنل ويقبله أو يرفضه.</span></div>'+
    '<div class="wrow"><span class="wnum">٣</span><span>أي تعديل بيتحفظ على السيرفر، وبيوصل لكل الأعضاء على طول.</span></div>'+
    '</div>'+
    '<div style="height:10px"></div>'+
@@ -849,6 +902,19 @@ function viewLogin(){
   return '<div class="wrap"><div class="loginbox"><div class="lgwrap" id="lgwrap">'+A+B+
    '<div class="lgwave" id="lgwave"><svg viewBox="0 0 100 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46 L0 26 C8 12 16 34 26 26 C36 18 44 36 54 28 C64 20 72 34 82 26 C90 20 96 24 100 22 L100 46 Z"/></svg></div>'+
    '</div></div></div>';
+}
+
+function viewVerify(){
+  const em=esc(norm(S.user?S.user.email:''));
+  return '<div class="wrap"><div class="loginbox"><div class="logo">✉️</div>'+
+   '<h1 style="font-size:18px;margin-bottom:8px">فعّل إيميلك الأول</h1>'+
+   '<p>بعتنالك رسالة تأكيد على <b dir="ltr">'+em+'</b>. افتح الرسالة واضغط على اللينك، وبعدها ارجع هنا واضغط «فعّلت الإيميل».</p>'+
+   '<p class="hint">طلبك مش بيوصل لنل غير بعد ما تأكد الإيميل. لو الرسالة مش موجودة، بص في الـ Spam.</p>'+
+   (S.verifyMsg?'<div class="'+(S.verifyErr?'err':'ok')+'">'+esc(S.verifyMsg)+'</div>':'')+
+   '<div style="height:10px"></div><button class="btn wide" data-a="verified">فعّلت الإيميل — كمّل</button>'+
+   '<div style="height:8px"></div><button class="btn ghost wide" data-a="resendverify">ابعت الرسالة تاني</button>'+
+   '<div style="height:8px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>'+
+   '</div></div>';
 }
 
 function viewBlocked(){
@@ -862,8 +928,8 @@ function viewBlocked(){
 function viewPending(){
   return '<div class="wrap"><div class="loginbox"><div class="logo">⏳</div>'+
    '<h1 style="font-size:18px;margin-bottom:8px">حسابك مستني موافقة</h1>'+
-   '<p>عملت حساب باسم <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b>، والطلب وصل لنل. أول ما يقبله، هتدخل الكتالوج على طول.</p>'+
-   '<p class="hint">مفيش وصول للكتالوج قبل الموافقة، ومفيش حاجة محتاج تعملها دلوقتي غير إنك تستنى.</p>'+
+   '<p>إيميلك <b dir="ltr">'+esc(norm(S.user?S.user.email:''))+'</b> اتأكد، وطلبك وصل لنل. أول ما يقبله، هتدخل الكتالوج على طول.</p>'+
+   '<p class="hint">قبل الموافقة مفيش وصول للكتالوج، ومفيش حاجة محتاج تعملها دلوقتي غير إنك تستنى.</p>'+
    '<div style="height:10px"></div><button class="btn wide" data-a="recheck">اتأكد تاني</button>'+
    '<div style="height:8px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>'+
    '</div></div>';
@@ -871,18 +937,18 @@ function viewPending(){
 function viewRejected(){
   return '<div class="wrap"><div class="loginbox"><div class="logo">🚫</div>'+
    '<h1 style="font-size:18px;margin-bottom:8px">طلبك اترفض</h1>'+
-   '<p>حساب <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b> مش مسموح له بالكتالوج.</p>'+
-   '<p class="hint">لو ده حصل بالغلط، كلم نل.</p>'+
+   '<p>الإيميل <b dir="ltr">'+esc(norm(S.user?S.user.email:''))+'</b> مش مسموح له بالكتالوج، ومش هيقدر يقدّم طلب تاني.</p>'+
+   '<p class="hint">لو ده حصل بالغلط، كلم نل — هو يقدر يسامح الإيميل ده من شاشة الأعضاء.</p>'+
    '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button>'+
    '</div></div>';
 }
 function viewNoAccess(){
   return '<div class="wrap"><div class="loginbox"><div class="logo">🔒</div>'+
    '<h1 style="font-size:18px;margin-bottom:8px">الحساب ده مش مصرّح له</h1>'+
-   '<p>سجلت دخول باسم <b dir="ltr">'+esc(emailToUser(S.user?S.user.email:''))+'</b>، بس الاسم ده مش مضاف في قائمة الكتالوج.</p>'+
-   '<p class="hint">'+(isAdmin()?'إنت صاحب الكتالوج، بس قواعد الأمان في Firebase لسه مش متظبطة على اسم المستخدم بتاعك. لازم تتحدث من الكونسول.':'اطلب من نل يضيف اسم المستخدم بتاعك من الإعدادات جوه الكتالوج.')+'</p>'+
+   '<p>سجلت دخول بإيميل <b dir="ltr">'+esc(norm(S.user?S.user.email:''))+'</b>، بس السيرفر رفض الطلب.</p>'+
+   (S.accessErr?'<p class="hint">كود المشكلة: <span dir="ltr">'+esc(S.accessErr)+'</span></p>':'')+
+   '<p class="hint">كلم نل يبص على سجلك في تاب الأعضاء.</p>'+
    '<div style="height:10px"></div><button class="btn wide" data-a="signout">تسجيل خروج</button>'+
-   (isAdmin()?'<div style="height:8px"></div><button class="btn ghost wide" data-a="go" data-r="guide">دليل التركيب</button>':'')+
    '</div></div>';
 }
 
@@ -896,7 +962,6 @@ function viewOffline(){
    '</div></div>';
 }
 
-/* ---------- list ---------- */
 function fieldById(id){return (S.schema||[]).find(f=>f.id===id);}
 function val(p,id){return (p.v&&p.v[id])||'';}
 
@@ -1581,13 +1646,11 @@ function displayUser(m){
   return prev&&norm(prev)!==norm(u)?(u+' ('+prev+')'):u;
 }
 function memberStateBadge(u,blocked,status){
-  /* account states only — the invite-era badges are retired */
-  let st='';
-  if(status==='pending') st='<span class="badge" style="background:#fdf1e0;color:#a2630a">مستني موافقة</span>';
-  else if(status==='rejected') st='<span class="badge" style="background:#fdeceb;color:#a5271f">مرفوض</span>';
-  else st='<span class="badge" style="background:#e3f3ea;color:#0f6d68">مقبول</span>';
-  if(blocked) st+=' <span class="badge" style="background:#fdeceb;color:#a5271f">موقوف</span>';
-  return st;
+  const st=(status==='blocked'||blocked)?'blocked':status;
+  if(st==='pending') return '<span class="badge" style="background:#fdf1e0;color:#a2630a">مستني موافقة</span>';
+  if(st==='rejected') return '<span class="badge" style="background:#fdeceb;color:#a5271f">مرفوض</span>';
+  if(st==='blocked') return '<span class="badge" style="background:#fdeceb;color:#a5271f">موقوف</span>';
+  return '<span class="badge" style="background:#e3f3ea;color:#0f6d68">مقبول</span>';
 }
 
 function viewSettings(){
@@ -1598,8 +1661,11 @@ function viewSettings(){
      [['light','نهاري'],['dark','ليلي'],['auto','تلقائي']].map(function(o){return '<button class="segbtn'+(themePref()===o[0]?' on':'')+'" data-a="theme" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
      '</div><div class="hint">تلقائي بيتبع إعداد الموبايل وبيتغير لوحده لما الموبايل يتحول. اختيارك بيتحفظ على الجهاز ده.</div></div>'+
      '<div class="sec">الحساب</div><div class="card pad">'+
-     '<div class="kv"><div class="k">اسم المستخدم</div><div class="v" dir="ltr">'+esc(meUser)+'</div></div>'+
+     '<div class="kv"><div class="k">الإيميل</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
+     '<div class="kv"><div class="k">الاسم المعروض</div><div class="v">'+esc((S.me&&S.me.username)||emailToUser(em))+'</div></div>'+
      '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+(isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole()))+'</div></div>'+
+     '<div class="kv"><div class="k">حالة الإيميل</div><div class="v">'+((S.user&&S.user.emailVerified)?'متأكد':'لسه مش متأكد')+'</div></div>'+
+     ((S.user&&S.user.emailVerified)?'':'<div style="height:8px"></div><button class="btn ghost wide" data-a="resendverify">ابعت رسالة التأكيد تاني</button>')+
      '<div style="height:10px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button></div>';
 
   h+='<div class="sec">تغيير الباسورد</div><div class="card pad">'+
@@ -1609,14 +1675,11 @@ function viewSettings(){
     '<div class="field"><label>الباسورد الجديد تاني</label><input id="newpass2" type="password" dir="ltr" autocomplete="new-password"></div>'+
     '<button class="btn wide" data-a="chpass">غيّر الباسورد</button></div>';
 
-  if(canManage()){
-    h+='<div class="sec">تغيير اسم المستخدم</div><div class="card pad">'+
-      '<div class="field"><label>الاسم الجديد</label><input id="newuname" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="مثال: nel2"></div>'+
-      '<div class="field"><label>الباسورد الحالي</label><input id="unamepass" type="password" dir="ltr" autocomplete="current-password"></div>'+
-      '<button class="btn wide" data-a="chuser">غيّر الاسم</button>'+
-      '<div class="hint">الاسم القديم بيفضل معروض جنب الجديد في تاب الأعضاء لمدة ٣٠ يوم، وبعدها بيتشال لوحده.'+
-      (isAdmin()?' <b>مهم:</b> بعد ما تغيّر اسمك، لازم تنشر القواعد الجديدة في Firebase من دليل التركيب، وإلا مش هتقدر تدخل.':'')+'</div></div>';
-  }
+  h+='<div class="sec">تغيير الاسم المعروض</div><div class="card pad">'+
+    '<div class="field"><label>الاسم الجديد</label><input id="newuname" dir="auto" autocapitalize="words" placeholder="مثال: محمد"></div>'+
+    '<button class="btn wide" data-a="chuser">غيّر الاسم</button>'+
+    '<div class="hint">ده الاسم اللي بيظهر في قائمة الأعضاء بس. الدخول بيفضل بالإيميل والباسورد، فمفيش حاجة هتتقفل عليك.'+
+    (isAdmin()?' الاسم القديم بيفضل معروض جنب الجديد لمدة ٣٠ يوم.':'')+'</div></div>';
 
   if(canManage()){
     h+='<div class="sec">الأعضاء</div><div class="card"><div class="li" data-a="go" data-r="members"><span>👥</span><span class="sp">إدارة الأعضاء والدعوات</span><span class="mini">›</span></div></div>';
@@ -1695,49 +1758,71 @@ function viewSettings(){
 
 function viewMembers(){
   const em=norm(S.user?S.user.email:'');
-  const pend=S.members.filter(m=>(m.status||'approved')==='pending');
-  const rej=S.members.filter(m=>(m.status||'approved')==='rejected');
-  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+S.members.length+' حساب · '+pend.length+' طلب مستني</div></div></div></div><div class="wrap">';
+  const all=S.members||[];
+  const pend=all.filter(m=>statusOf(m)==='pending');
+  const rej=all.filter(m=>statusOf(m)==='rejected');
+  const appr=all.filter(m=>statusOf(m)==='approved'||statusOf(m)==='blocked');
+  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+appr.length+' عضو · '+pend.length+' طلب مستني · '+rej.length+' مرفوض</div></div></div></div><div class="wrap">';
+
   h+='<div class="sec">طلبات الانضمام</div><div class="card pad">';
   if(!pend.length) h+='<div class="mini">مفيش طلبات جديدة.</div>';
   pend.forEach(m=>{
     const mid=norm(m.email||m.id);
-    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(displayUser({...m,email:mid}))+'</span><span class="badge">مستني موافقة</span></div>'+
+    h+='<div class="mrow"><div class="mhead"><span class="muser">'+esc(displayUser({...m,email:mid}))+'</span>'+memberStateBadge('',false,'pending')+'</div>'+
+      '<div class="mini" dir="ltr" style="margin:2px 0 0">'+esc(mid)+'</div>'+
       '<div class="mini" style="margin:4px 0 8px">طلب في: '+esc(m.requestedAt?fmtDate(m.requestedAt):'—')+'</div>'+
       '<div class="mact"><button class="btn sm" data-a="approve" data-e="'+esc(mid)+'">اقبل</button>'+
       '<button class="btn ghost sm" data-a="reject" data-e="'+esc(mid)+'">ارفض</button></div></div>';
   });
-  h+='</div>';
+  h+='<div class="hint" style="margin-top:8px">مش بيظهر هنا غير الإيميل اللي صاحبه دوس على لينك التأكيد.</div></div>';
+
+  h+='<div class="sec">سامحوا المرة دي</div><div class="card pad">'+
+    '<div class="hint" style="margin-bottom:8px">لو رفضت إيميل وبعدين غيرت رأيك، اكتبه هنا بالظبط. هيتشال من قائمة المرفوضين، ويقدر يقدّم طلب جديد بنفسه — والموافقة لسه بإيدك.</div>'+
+    (S.pardonMsg?'<div class="'+(S.pardonErr?'err':'ok')+'">'+esc(S.pardonMsg)+'</div>':'')+
+    '<div class="field"><label>إيميل اللي عايز تسامحه</label><input id="pardonemail" type="email" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="name@gmail.com"></div>'+
+    '<button class="btn wide" data-a="pardon">سامحه</button></div>';
+
   if(rej.length){
     h+='<div class="sec">مرفوضين</div><div class="card pad">';
     rej.forEach(m=>{
       const mid=norm(m.email||m.id);
-      h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(displayUser({...m,email:mid}))+'</span><span class="badge">مرفوض</span></div>'+
-        '<div class="mact"><button class="btn ghost sm" data-a="approve" data-e="'+esc(mid)+'">اقبله بدل كده</button></div></div>';
+      h+='<div class="mrow"><div class="mhead"><span class="muser" dir="ltr">'+esc(mid)+'</span>'+memberStateBadge('',false,'rejected')+'</div>'+
+        '<div class="mini" style="margin:4px 0 8px">مرفوض في: '+esc(m.rejectedAt?fmtDate(m.rejectedAt):'—')+'</div>'+
+        '<div class="mact"><button class="btn ghost sm" data-a="pardonone" data-e="'+esc(mid)+'">سامحه</button>'+
+        '<button class="btn sm" data-a="approve" data-e="'+esc(mid)+'">اقبله بدل كده</button></div></div>';
     });
-    h+='</div>';
+    h+='<div class="hint" style="margin-top:8px">الإيميل المرفوض مش بيقدر يقدّم تاني، والسيرفر بيرفض أي محاولة منه.</div></div>';
   }
-  h+='<div class="card pad"><div class="hint">الزميل بيعمل حساب بنفسه من شاشة الدخول، وبيستنى موافقتك هنا قبل ما يشوف أي حاجة. الدعوات القديمة اتلغت ومبقاش ليها أي وصول.</div></div>';
+
   h+='<div class="sec">كل الأعضاء</div><div class="card pad">';
-  if(!S.members.length) h+='<div class="mini">مفيش حد مضاف.</div>';
-  S.members.forEach(m=>{
+  if(!appr.length) h+='<div class="mini">مفيش حد مضاف.</div>';
+  appr.forEach(m=>{
     const mid=norm(m.email||m.id);
-    const u=displayUser({...m,email:mid});
     const role=m.role||'view';
-    const blocked=!!m.blocked;
+    const st=statusOf(m);
+    const blocked=(st==='blocked');
     const joined=m.joinedAt?fmtDate(m.joinedAt):'—';
     const me=mid===em;
-    h+='<div class="mrow"><div class="mhead"><span dir="ltr" class="muser">'+esc(u)+'</span>'+(me?'<span class="badge">إنت</span>':'')+memberStateBadge(u,blocked,m.status||'approved')+'</div>'+
+    h+='<div class="mrow"><div class="mhead"><span class="muser">'+esc(displayUser({...m,email:mid}))+'</span>'+(me?'<span class="badge">إنت</span>':'')+memberStateBadge('',blocked,st)+'</div>'+
+      '<div class="mini" dir="ltr" style="margin:2px 0 0">'+esc(mid)+'</div>'+
       '<div class="mini" style="margin:4px 0 8px">'+roleLabel(role)+' · انضم: '+esc(joined)+'</div>'+
       '<div class="mact">'+
-      (me?'':'<select data-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
-        '<button class="btn ghost sm" data-a="setrole" data-e="'+esc(mid)+'">حفظ الصلاحية</button>')+
-
-      (me?'':'<button class="btn '+(blocked?'ghost':'danger')+' sm" data-a="'+(blocked?'unblockmember':'blockmember')+'" data-e="'+esc(mid)+'">'+(blocked?'رجّع الوصول':'أوقف الوصول')+'</button>'+
+      (me?'<div class="mini">ده حسابك إنت.</div>':
+        '<select data-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
+        '<button class="btn ghost sm" data-a="setrole" data-e="'+esc(mid)+'">حفظ الصلاحية</button>'+
+        '<button class="btn '+(blocked?'ghost':'danger')+' sm" data-a="'+(blocked?'unblockmember':'blockmember')+'" data-e="'+esc(mid)+'">'+(blocked?'رجّع الوصول':'أوقف الوصول')+'</button>'+
         '<button class="btn danger sm" data-a="rmmember" data-e="'+esc(mid)+'">امسح</button>')+
       '</div></div>';
   });
-  h+='</div><div class="hint" style="text-align:center;margin-top:16px">الإيقاف بيمنع القراءة والتعديل من السيرفر نفسه، مش من الشاشة بس.</div></div>';
+  h+='</div>';
+
+  h+='<div class="sec">ضيف عضو على طول</div><div class="card pad">'+
+    '<div class="hint" style="margin-bottom:8px">لو حد قدامك وعايز تديله وصول من غير ما يستنى، اكتب إيميله. لازم يكون عامل حساب بنفسه الأول.</div>'+
+    '<div class="field"><label>الإيميل</label><input id="newmember" type="email" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="name@gmail.com"></div>'+
+    '<div class="field"><label>الصلاحية</label><select id="newrole">'+['view','edit'].map(r=>'<option value="'+r+'"'+(r==='edit'?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select></div>'+
+    '<button class="btn wide" data-a="addmember">ضيفه كعضو مقبول</button></div>';
+
+  h+='<div class="hint" style="text-align:center;margin-top:16px">الرفض والإيقاف بيتنفذوا في قواعد السيرفر نفسها، مش في الشاشة بس.</div></div>';
   return h;
 }
 
@@ -1858,19 +1943,18 @@ function viewClient(){
   return h;
 }
 function viewGuide(){
-  const em=adminEmail()||norm(S.user&&S.user.email||'');
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div><h1>دليل التركيب</h1><div class="sub">كل خطوة مكتوبة لو احتجتها تاني</div></div></div></div><div class="wrap">';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي الكتالوج شغال</h3>'+
    '<p>الصفحة دي مجرد واجهة. البيانات الحقيقية متخزنة في قاعدة بيانات Firebase، وFirebase بيرفض أي قراءة أو تعديل من غير حساب مسموح. يعني حتى لو حد فتح لينك الموقع وشاف الكود، مش هيشوف ولا صنف.</p>'+
    '<p>ثلاثتكم بتعدلوا نفس البيانات، وأي تعديل بيظهر عند التاني في ثانية.</p></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">قواعد الأمان</h3>'+
-   '<pre class="rules" id="rulesbox">'+esc(rulesText(em))+'</pre>'+
+   '<pre class="rules" id="rulesbox">'+esc(rulesText())+'</pre>'+
    '<div style="height:8px"></div><button class="btn ghost wide" data-a="copyrules">📋 انسخ</button>'+
-   '<div class="hint" style="margin-top:8px">الإيميل اللي جوه القواعد هو اسم مستخدم صاحب الكتالوج (بيتكتب بصيغة إيميل داخلي)، وهو الوحيد اللي يقدر يضيف أو يشيل زمايل.</div></div>';
+   '<div class="hint" style="margin-top:8px">القواعد دي هي اللي بتحمي البيانات على السيرفر. مفيش إيميل أدمن مكتوب جواها: الصلاحية جاية من سجل العضو في قاعدة البيانات، واللي صلاحيته «إدارة الأعضاء» هو اللي يقدر يضيف أو يشيل.</div></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تضيف زميل</h3>'+
-   '<p>الزميل بيعمل حساب بنفسه من شاشة الدخول (اسم مستخدم وباسورد بتاعه). بعدها تلاقي طلبه في «الأعضاء» تحت «طلبات الانضمام»، وتدوس «اقبل» أو «ارفض».</p><p class="hint">قبل الموافقة الحساب مش قادر يقرأ أي حاجة من الكتالوج، والموافقة بتتم في قواعد الأمان على السيرفر مش في الشاشة بس.</p>';
+   '<p>الزميل بيعمل حساب بإيميله من شاشة الدخول، وفايربيز بتبعتله رسالة تأكيد. لازم يدوس على اللينك الأول — قبل كده طلبه مش بيوصل خالص.</p><p>بعد التأكيد، طلبه بيظهر في «الأعضاء» تحت «طلبات الانضمام». «اقبل» يدخل، و«ارفض» بيطلعلك تأكيد قبل ما يتم.</p><p class="hint">الإيميل المرفوض مش بيقدر يقدّم تاني، ولو غيرت رأيك اكتبه في خانة «سامحوا المرة دي» في نفس الشاشة.</p>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تشيل حد</h3>'+
-   '<p>امسح اسمه من الإعدادات. أول ما يتشال مش هيقدر يقرأ أي حاجة، حتى لو لسه معاه الباسورد.</p></div>';
+   '<p>من «الأعضاء»: «أوقف الوصول» بيمنعه فورًا، و«امسح» بيشيل سجله بالكامل. الاتنين بيتنفذوا في قواعد السيرفر، مش في الشاشة بس.</p></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">ملاحظات مهمة</h3>'+
    '<p>• الصور بتتصغر تلقائيًا قبل الرفع عشان توفّر مساحة. صورة كبيرة + صغيرة للصنف بتاخد حوالي ٣٠٠ كيلوبايت.</p>'+
    '<p>• خطة Firebase المجانية كفاية جدًا لكتالوج بالحجم ده (٥٠ ألف قراءة في اليوم و١ جيجا تخزين).</p>'+
@@ -1967,7 +2051,7 @@ document.addEventListener('click',async ev=>{
   if(!t) return;
   const a=t.dataset.a;
   const EDIT_ONLY=['new','edit','del','undo','save','retryimg','addfield','delfield','movefield','newfield','import','move','crop','cropsave'];
-  const MANAGE_ONLY=['addmember','setrole','blockmember','unblockmember','rmmember'];
+  const MANAGE_ONLY=['addmember','setrole','blockmember','unblockmember','rmmember','pardon','pardonone','approve','reject'];
   if(EDIT_ONLY.indexOf(a)>=0&&!canEdit()) return toast('مش مسموح لك بالتعديل');
   if(MANAGE_ONLY.indexOf(a)>=0&&!canManage()) return toast('مش مسموح لك بإدارة الأعضاء');
   const nav=r=>{location.hash=r==='list'?'#/':'#/'+r;};
@@ -2016,36 +2100,21 @@ document.addEventListener('click',async ev=>{
     render();
   }
   else if(a==='chuser'){
-    const nu=norm((document.getElementById('newuname')||{}).value||'');
-    const cp=(document.getElementById('unamepass')||{}).value||'';
+    const nu=String((document.getElementById('newuname')||{}).value||'').trim();
     S.accMsg='';S.accErr=false;
-    if(!userOk(nu)){S.accMsg='الاسم لازم حروف إنجليزي أو أرقام، ٣ حروف على الأقل';S.accErr=true;render();return;}
-    if(nu===emailToUser(S.user.email)){S.accMsg='ده نفس اسمك الحالي';S.accErr=true;render();return;}
-    if(!cp){S.accMsg='اكتب الباسورد الحالي';S.accErr=true;render();return;}
-    showConfirm('تغيير اسم المستخدم لـ '+nu+'؟',(isAdmin()?'إنت الأدمن: بعد التغيير لازم تنشر القواعد الجديدة من دليل التركيب وإلا مش هتقدر تدخل.':'بعد التغيير ادخل بالاسم الجديد.'),async()=>{
-      const oldEmail=norm(S.user.email), newEmail=nu+'@'+USER_DOMAIN;
-      try{
-        await reauthenticateWithCredential(S.user,EmailAuthProvider.credential(oldEmail,cp));
-        const oldSnap=await getDoc(doc(S.db,'members',oldEmail));
-        const data=oldSnap.exists()?oldSnap.data():{};
-        const prev=((data.prevUsernames)||[]).concat([{u:emailToUser(oldEmail),at:Date.now()}]);
-        await updateEmail(S.user,newEmail);
-        await setDoc(doc(S.db,'members',newEmail),{...data,email:newEmail,username:nu,prevUsernames:prev,blocked:!!data.blocked,role:data.role||'view'});
-        if(oldSnap.exists()){try{await deleteDoc(doc(S.db,'members',oldEmail));}catch(e){console.warn('oldmember',e.code);}}
-        if(isAdmin()){S.cfg.adminUser=nu;try{localStorage.setItem('scrubs_admin_v1',nu);}catch(e){}}
-        S.me=null;
-        toast('اتغير الاسم',3500);
-        await checkAccess();
-      }catch(err){
-        S.accErr=true;
-        S.accMsg=(err.code==='auth/wrong-password'||err.code==='auth/invalid-credential')?'الباسورد الحالي غلط'
-          :(err.code==='auth/email-already-in-use')?'الاسم ده مستخدم قبل كده'
-          :(err.code==='auth/requires-recent-login')?'سجّل خروج وادخل تاني وجرب'
-          :(err.code==='permission-denied')?'اتغير الاسم، بس مش قادر أحدّث سجل الأعضاء. كلّم نل.'
-          :'مش قادر أغيّر الاسم دلوقتي';
-        render();
-      }
-    },'غيّره');
+    if(nu.length<2){S.accMsg='اكتب اسم من حرفين على الأقل';S.accErr=true;render();return;}
+    const em=norm(S.user.email);
+    const prev=((S.me&&S.me.prevUsernames)||[]).concat([{u:(S.me&&S.me.username)||emailToUser(em),at:Date.now()}]).slice(-10);
+    try{
+      await updateDoc(doc(S.db,'members',em),{username:nu,prevUsernames:prev,nameAt:serverTimestamp()});
+      S.me=Object.assign({},S.me||{},{username:nu,prevUsernames:prev});
+      S.accMsg='اتغير الاسم المعروض';S.accErr=false;
+      toast('اتغير الاسم');
+    }catch(err){
+      S.accErr=true;
+      S.accMsg=(err.code==='permission-denied')?'مش قادر أعدّل سجلك دلوقتي، جرب تاني':'مش قادر أغيّر الاسم دلوقتي';
+    }
+    render();
   }
   else if(a==='setrole'){
     const mid=norm(t.dataset.e);
@@ -2057,17 +2126,44 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='blockmember'){
     const mid=norm(t.dataset.e);
-    showConfirm('توقف وصول '+emailToUser(mid)+'؟','مش هيقدر يقرأ أو يعدّل أي حاجة، وهيتقفل على طول.',async()=>{
-      try{await updateDoc(doc(S.db,'members',mid),{blocked:true,blockedAt:serverTimestamp()});toast('اتوقف');render();}
-      catch(err){toast('مش قادر');}
+    showConfirm('توقف وصول '+mid+'؟','مش هيقدر يقرأ أو يعدّل أي حاجة، وهيتقفل على طول. تقدر ترجّعه في أي وقت.',async()=>{
+      try{await updateDoc(doc(S.db,'members',mid),{status:'blocked',blocked:true,blockedAt:serverTimestamp()});toast('اتوقف');render();}
+      catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
     },'أوقف');
   }
   else if(a==='unblockmember'){
     const mid=norm(t.dataset.e);
-    try{await updateDoc(doc(S.db,'members',mid),{blocked:false,blockedAt:null});toast('رجع الوصول');render();}
-    catch(err){toast('مش قادر');}
+    try{await updateDoc(doc(S.db,'members',mid),{status:'approved',blocked:false,blockedAt:null});toast('رجع الوصول');render();}
+    catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
   }
   else if(a==='login'){doLogin();}
+  else if(a==='verified'){
+    S.verifyMsg='';S.verifyErr=false;
+    try{
+      if(S.user){ await S.user.reload(); if(S.auth.currentUser) S.user=S.auth.currentUser; await S.user.getIdToken(true); }
+    }catch(e){}
+    if(S.user&&S.user.emailVerified){ await checkAccess(); }
+    else { S.verifyMsg='لسه الإيميل مش متأكد. افتح اللينك اللي في الرسالة الأول.';S.verifyErr=true;render(); }
+  }
+  else if(a==='resendverify'){
+    S.verifyMsg='';S.verifyErr=false;
+    try{
+      if(S.user) await sendEmailVerification(S.user);
+      S.verifyMsg='بعتنالك رسالة جديدة. بص في الـ Spam كمان.';S.verifyErr=false;
+    }catch(e){
+      S.verifyMsg=(e&&e.code==='auth/too-many-requests')?'طلبت الرسالة كتير، استنى شوية وجرب تاني':'مش قادر أبعت الرسالة دلوقتي';
+      S.verifyErr=true;
+    }
+    render();
+  }
+  else if(a==='forgot'){
+    const e=emailToLogin(norm((document.getElementById('email')||{}).value||''));
+    S.authErr='';S.authMsg='';
+    if(!validEmail(e)){S.authErr='اكتب إيميلك في خانة البريد الإلكتروني الأول';render();return;}
+    try{ await sendPasswordResetEmail(S.auth,e); S.authMsg='بعتنا رابط تغيير الباسورد على '+e+'. بص في الـ Spam لو مش لقيته.'; }
+    catch(err){ S.authErr=(err&&err.code==='auth/user-not-found')?'الإيميل ده مش معمول له حساب':'مش قادر أبعت الرسالة دلوقتي'; }
+    render();
+  }
   else if(a==='wave'){waveSwap();}
   else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.authorized=false;S.draft=null;S.editing=false;unsubAll();location.hash='#/';render();}
 
@@ -2075,7 +2171,7 @@ document.addEventListener('click',async ev=>{
     let txt='';
     const box=document.getElementById('rulesbox');
     if(box) txt=box.textContent;
-    if(!txt) txt=rulesText(adminEmail()||norm(S.user.email));
+    if(!txt) txt=rulesText();
     if(a==='copyrules2'){showConfirm('قواعد الأمان',txt,()=>{},'تمام');const sh=document.querySelector('#mask .sheet');if(sh){sh.innerHTML='<h3>قواعد الأمان</h3><pre class="rules">'+esc(txt)+'</pre><div style="height:8px"></div><button class="btn wide" data-a="copyrules3">📋 انسخ</button><div style="height:8px"></div><button class="btn ghost wide" data-a="confirmno">قفل</button>';}}
     else copyText(txt);
   }
@@ -2250,33 +2346,50 @@ document.addEventListener('click',async ev=>{
   else if(a==='import'){nav('settings');}
   else if(a==='export'){exportJson();}
   else if(a==='exportread'){exportReadable();}
-  else if(a==='approve'||a==='reject'){
+  else if(a==='approve'){
     const e=norm(t.dataset.e);
     if(!e) return;
     try{
-      if(a==='approve'){
-        const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
-        await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',blocked:false,approvedAt:serverTimestamp()});
-        toast('اتقبل');
-      }else{
-        await updateDoc(doc(S.db,'members',e),{status:'rejected',rejectedAt:serverTimestamp()});
-        toast('اترفض');
-      }
-      render();
+      const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
+      await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',blocked:false,approvedAt:serverTimestamp()});
+      toast('اتقبل — يقدر يدخل دلوقتي');render();
     }catch(err){toast('مش قادر: '+(err.code||err.message));}
+  }
+  else if(a==='reject'){
+    const e=norm(t.dataset.e);
+    if(!e) return;
+    showConfirm('ترفض '+e+'؟','مش هيقدر يقدّم تاني ولا يشوف الكتالوج. لو غيرت رأيك بعدين، اكتب إيميله في خانة «سامحوا المرة دي» وهو يقدر يقدّم تاني.',async()=>{
+      try{await updateDoc(doc(S.db,'members',e),{status:'rejected',rejectedAt:serverTimestamp()});toast('اترفض');render();}
+      catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
+    },'أيوه، ارفضه');
+  }
+  else if(a==='pardon'||a==='pardonone'){
+    const el=document.getElementById('pardonemail');
+    const e=norm(a==='pardonone'?t.dataset.e:(el?el.value:''));
+    S.pardonMsg='';S.pardonErr=false;
+    if(!validEmail(e)){S.pardonMsg='اكتب إيميل صح';S.pardonErr=true;render();return;}
+    const hit=(S.members||[]).find(m=>norm(m.email||m.id)===e&&statusOf(m)==='rejected');
+    if(!hit){S.pardonMsg='الإيميل ده مش في قائمة المرفوضين';S.pardonErr=true;render();return;}
+    showConfirm('تسامح '+e+'؟','هيتشال من قائمة المرفوضين، ويقدر يعمل طلب انضمام جديد بنفسه. الموافقة نفسها لسه بإيدك.',async()=>{
+      try{
+        await deleteDoc(doc(S.db,'members',e));
+        if(el) el.value='';
+        S.pardonMsg='اتشال من قائمة المرفوضين: '+e;S.pardonErr=false;
+        toast('اتسامح عنه');render();
+      }catch(err){S.pardonMsg='مش قادر: '+((err&&err.code)||'حاول تاني');S.pardonErr=true;render();}
+    },'سامحه');
   }
   else if(a==='addmember'){
     const el=document.getElementById('newmember');
-    const u=norm(el?el.value:'');
-    if(!userOk(u)) return toast('اكتب اسم مستخدم صح: حروف إنجليزي أو أرقام، ٣ حروف على الأقل');
-    if((S.members||[]).some(m=>norm(m.username||emailToUser(m.email||m.id))===u)) return toast('الاسم ده مضاف قبل كده');
-    const ae=u+'@'+USER_DOMAIN;
+    const e=norm(el?el.value:'');
+    if(!validEmail(e)) return toast('اكتب إيميل صح');
+    if((S.members||[]).some(m=>norm(m.email||m.id)===e&&statusOf(m)==='approved')) return toast('الإيميل ده عضو بالفعل');
     const roleEl=document.getElementById('newrole');
     const role=roleEl?roleEl.value:'edit';
     try{
-      await setDoc(doc(S.db,'members',ae),{email:ae,username:u,role:role,blocked:false,addedAt:serverTimestamp(),addedBy:S.user.email});
+      await setDoc(doc(S.db,'members',e),{email:e,username:e.slice(0,e.indexOf('@')),role:role,status:'approved',blocked:false,joinedAt:serverTimestamp(),approvedAt:serverTimestamp(),addedBy:norm(S.user.email)});
       if(el) el.value='';
-      render();
+      toast('اتضاف كعضو مقبول');render();
     }catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
   }
   else if(a==='rmmember'){
@@ -2478,10 +2591,10 @@ document.addEventListener('change',ev=>{
 
 function authErrMsg(code,mode){
   const BAD='البريد الإلكتروني أو كلمة المرور غلط';
-  if(mode!=='up'&&(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found'||code==='auth/invalid-email'||code==='auth/invalid-login-credentials'||code==='auth/missing-password'||code==='auth/missing-email')) return BAD;
-  if(code==='auth/invalid-email') return 'اسم المستخدم مش مكتوب صح';
-  if(code==='auth/email-already-in-use') return 'الاسم ده معمول له حساب قبل كده — اضغط "دخول" واكتب الباسورد بتاعك';
+  if(mode!=='up'&&(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found'||code==='auth/invalid-login-credentials'||code==='auth/missing-password'||code==='auth/missing-email')) return BAD;
   const m={
+   'auth/invalid-email':'الإيميل مش مكتوب صح',
+   'auth/email-already-in-use':'الإيميل ده معمول له حساب قبل كده — اضغط «دخول» واكتب الباسورد',
    'auth/weak-password':'الباسورد لازم ٦ حروف على الأقل',
    'auth/network-request-failed':'مفيش نت. اتأكد من الاتصال وجرب تاني',
    'auth/operation-not-allowed':'تسجيل الدخول مش مفعّل في Firebase',
@@ -2493,22 +2606,27 @@ function authErrMsg(code,mode){
 
 
 async function doLogin(){
-  const raw=norm(document.getElementById('email').value);
-  const p=document.getElementById('pass').value;
+  const raw=norm((document.getElementById('email')||{}).value||'');
+  const p=(document.getElementById('pass')||{}).value||'';
   const rb=document.getElementById('remember');
   if(rb) S.remember=!!rb.checked;
-  S.lastEmail=raw; S.authErr='';
-  if(!raw||!p){S.authErr='اكتب اسم المستخدم والباسورد';render();return;}
-  const e=userToEmail(raw);
-  if(!e){S.authErr='اسم المستخدم حروف إنجليزي أو أرقام، ٣ حروف على الأقل';render();return;}
+  S.lastEmail=raw; S.authErr=''; S.authMsg='';
+  if(!raw||!p){S.authErr='اكتب الإيميل والباسورد';render();return;}
+  if(S.authMode==='up'&&raw.indexOf('@')<0){S.authErr='الحساب الجديد لازم بإيميل حقيقي، زي name@gmail.com';render();return;}
+  const e=emailToLogin(raw);
+  if(!validEmail(e)){S.authErr='اكتب إيميل صح، زي name@gmail.com';render();return;}
   if(S.busy) return;
   S.busy=true;
   try{
     await setPersistence(S.auth,S.remember?browserLocalPersistence:browserSessionPersistence);
     if(S.authMode==='up'){
-      await createUserWithEmailAndPassword(S.auth,e,p);
-      /* the account exists but has no access until Nel approves it */
-      try{ await setDoc(doc(S.db,'members',e),{status:'pending',requestedAt:serverTimestamp()}); }catch(err2){ console.warn('req',err2&&err2.code); }
+      const nm=String((document.getElementById('dispname')||{}).value||'').trim();
+      const cred=await createUserWithEmailAndPassword(S.auth,e,p);
+      if(nm){ try{ await updateProfile(cred.user,{displayName:nm}); }catch(err0){} }
+      /* the request record itself is written only once the address is confirmed:
+         the server rules refuse it before that, so an address nobody can open
+         never turns into a request in his list */
+      try{ await sendEmailVerification(cred.user); }catch(err2){ console.warn('verify mail',err2&&err2.code); }
     }
     else await signInWithEmailAndPassword(S.auth,e,p);
     S.authErr='';
@@ -3482,7 +3600,7 @@ window.addEventListener('hashchange',()=>{
 });
 
 function maybeBoot(){
-  if(S.cfg&&(S.cfg.adminUser||S.cfg.adminEmail)&&!S.app){
+  if(S.cfg&&!S.app){
     try{boot();}catch(e){toast('إعدادات Firebase مش مظبوطة');}
   }
 }
