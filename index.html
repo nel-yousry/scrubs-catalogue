@@ -422,6 +422,8 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .shimg{max-width:320px;margin:0 auto 12px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}
 .shimg img{display:block;width:100%}
 .shact{max-width:420px;margin:0 auto}
+.shhint{font-size:12.5px;color:var(--muted);text-align:center;margin:8px 0;line-height:1.6}
+.shact a.btn{text-decoration:none}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
 .ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
 .ccwrap textarea{flex:1;min-height:38px;max-height:110px;resize:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-family:inherit;font-size:14px;background:var(--surface);color:var(--text)}
@@ -3831,7 +3833,7 @@ function shareText(p){
   const name=val(p,'nameAr')||val(p,'nameEn')||'صنف';
   const pr=priceNum(p);
   const link=location.origin+location.pathname+'#/p/'+p.id;
-  return name+(pr.raw?(' — '+pr.raw+' جنيه'):'')+'\n'+link;
+  return name+(pr.raw?('، '+pr.raw+' جنيه'):'')+'\n'+link;
 }
 async function shareProduct(p){
   if(!p) return;
@@ -3839,21 +3841,33 @@ async function shareProduct(p){
   let blob=null;
   try{ blob=await productPoster(p); }catch(e){}
   if(!blob){ window.open('https://wa.me/?text='+encodeURIComponent(shareText(p)),'_blank'); return; }
-  S.share={pid:p.id,url:URL.createObjectURL(blob),blob:blob};
+  let native=false;
+  try{
+    const f=new File([blob],'product.png',{type:'image/png'});
+    native=!!(navigator.canShare&&navigator.canShare({files:[f]}));
+  }catch(e){}
+  S.share={pid:p.id,url:URL.createObjectURL(blob),blob:blob,native:native};
   render();
+  clearTimeout(toastT); toastEl.classList.remove('on');
 }
 function shareSheet(){
   const sh=S.share;
   if(!sh||!sh.url) return '';
   const p=S.products.find(function(x){return x.id===sh.pid;});
+  const wa='https://wa.me/?text='+encodeURIComponent(shareText(p||{}));
+  const acts=sh.native
+    ? '<button class="btn wide" data-a="sharewa">ابعتها على واتساب</button>'+
+      '<div style="height:8px"></div>'+
+      '<button class="btn ghost wide" data-a="sharedl">حمّل الصورة</button>'
+    : '<button class="btn wide" data-a="sharedl">حمّل الصورة</button>'+
+      '<div class="shhint">نزّل الصورة الأول، وبعد كده ابعتها في واتساب.</div>'+
+      '<a class="btn ghost wide" href="'+wa+'" target="_blank" rel="noopener">افتح واتساب</a>';
   return '<div class="shback" data-a="shareclose"></div>'+
     '<div class="shsheet">'+
       '<div class="shhead">صورة الصنف جاهزة</div>'+
       '<div class="shimg"><img src="'+sh.url+'" alt=""></div>'+
       '<div class="shact">'+
-        '<button class="btn wide" data-a="sharewa">ابعتها على واتساب</button>'+
-        '<div style="height:8px"></div>'+
-        '<button class="btn ghost wide" data-a="sharedl">حمّل الصورة</button>'+
+        acts+
         '<div style="height:8px"></div>'+
         '<button class="btn ghost wide" data-a="shareclose">إغلاق</button>'+
       '</div>'+
@@ -3871,7 +3885,7 @@ async function shareToWhatsApp(){
     }
   }catch(e){ if(e&&e.name==='AbortError') return; }
   downloadShare();
-  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
+  toast('الصورة اتحمّلت، افتح واتساب وابعتها',4000);
 }
 function downloadShare(){
   const sh=S.share; if(!sh||!sh.url) return;
