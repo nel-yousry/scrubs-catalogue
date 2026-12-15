@@ -3039,6 +3039,7 @@ async function undoLast(){
 }
 function fmtWhen(ts){
   if(!ts) return '';
+  if(typeof ts.toDate==='function'){ try{ ts=ts.toDate(); }catch(e){} }
   const d=new Date(ts), now=new Date();
   let t='';
   try{ t=d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}); }catch(e){ t=d.toTimeString().slice(0,5); }
