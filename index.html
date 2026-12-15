@@ -387,6 +387,25 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .editbadge,.imgbox img.editbadge,.pcard img.editbadge{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .lgobadge.dragging{box-shadow:0 10px 24px rgba(0,0,0,.32)}
 .imgbox.clean{overflow:visible}
+
+/* ---------- settings: grouped list ---------- */
+.scard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);overflow:hidden}
+.srow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font:inherit;text-align:start;width:100%;cursor:pointer}
+.srow:active{opacity:.85}
+.srow.on{background:var(--surface2)}
+.sico{flex:0 0 auto;width:34px;height:34px;border-radius:11px;background:var(--surface2);display:grid;place-items:center;font-size:16px;line-height:1}
+.srow.on .sico{background:var(--surface)}
+.stxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.stt{font-size:14.5px;font-weight:700;line-height:1.4}
+.ss{font-size:11.5px;color:var(--muted);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.schev{flex:0 0 auto;color:var(--muted);font-size:15px;line-height:1;padding-inline-start:2px}
+.sbody{padding:2px 14px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.sbody.rows{padding:0}
+.sbody.rows .li{padding-inline:14px}
+.sbody .li:last-child{border-bottom:0}
+.subhead{font-size:12.5px;font-weight:700;color:var(--text);margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.subhead.first{margin-top:6px;padding-top:0;border-top:0}
+.scard>*:last-child{border-bottom:0}
 </style>
 <script type="importmap">
 {"imports":{
@@ -1653,69 +1672,90 @@ function memberStateBadge(u,blocked,status){
   return '<span class="badge" style="background:#e3f3ea;color:#0f6d68">مقبول</span>';
 }
 
+const SET_OPEN_KEY='scrubs-settings-open';
+function setOpenKey(){try{return localStorage.getItem(SET_OPEN_KEY)||'';}catch(e){return '';}}
+function setOpenSet(k){try{localStorage.setItem(SET_OPEN_KEY,k||'');}catch(e){}}
+function sRow(k,icon,title,sub){
+  const open=setOpenKey()===k;
+  return '<div class="srow'+(open?' on':'')+'" data-a="setopen" data-v="'+k+'">'+
+    '<span class="sico">'+icon+'</span>'+
+    '<span class="stxt"><span class="stt">'+title+'</span>'+(sub?'<span class="ss">'+sub+'</span>':'')+'</span>'+
+    '<span class="schev">'+(open?'▴':'›')+'</span></div>';
+}
+function sBody(k,html,cls){
+  return setOpenKey()===k? '<div class="sbody'+(cls?' '+cls:'')+'">'+html+'</div>' : '';
+}
+function sLink(icon,title,sub,r){
+  return '<div class="srow" data-a="go" data-r="'+r+'"><span class="sico">'+icon+'</span>'+
+    '<span class="stxt"><span class="stt">'+title+'</span>'+(sub?'<span class="ss">'+sub+'</span>':'')+'</span>'+
+    '<span class="schev">›</span></div>';
+}
 function viewSettings(){
   const em=norm(S.user?S.user.email:'');
-  const meUser=emailToUser(em);
+  const verified=!!(S.user&&S.user.emailVerified);
+  const dispName=(S.me&&S.me.username)||emailToUser(em);
+  const roleTxt=isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole());
+  const themeName=themePref()==='dark'?'ليلي':(themePref()==='light'?'نهاري':'تلقائي');
   let h='<div class="bar"><div class="top"><div><h1>الإعدادات</h1><div class="sub">'+esc(S.cfg.projectId)+'</div></div></div></div><div class="wrap">';
-  h+='<div class="sec">المظهر</div><div class="card pad"><div class="seg">'+
-     [['light','نهاري'],['dark','ليلي'],['auto','تلقائي']].map(function(o){return '<button class="segbtn'+(themePref()===o[0]?' on':'')+'" data-a="theme" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
-     '</div><div class="hint">تلقائي بيتبع إعداد الموبايل وبيتغير لوحده لما الموبايل يتحول. اختيارك بيتحفظ على الجهاز ده.</div></div>'+
-     '<div class="sec">الحساب</div><div class="card pad">'+
-     '<div class="kv"><div class="k">الإيميل</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
-     '<div class="kv"><div class="k">الاسم المعروض</div><div class="v">'+esc((S.me&&S.me.username)||emailToUser(em))+'</div></div>'+
-     '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+(isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole()))+'</div></div>'+
-     '<div class="kv"><div class="k">حالة الإيميل</div><div class="v">'+((S.user&&S.user.emailVerified)?'متأكد':'لسه مش متأكد')+'</div></div>'+
-     ((S.user&&S.user.emailVerified)?'':'<div style="height:8px"></div><button class="btn ghost wide" data-a="resendverify">ابعت رسالة التأكيد تاني</button>')+
-     '<div style="height:10px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button></div>';
+  h+='<div class="scard">';
 
-  h+='<div class="sec">تغيير الباسورد</div><div class="card pad">'+
+  /* ---------- 1) حسابي ---------- */
+  h+=sRow('account','👤','حسابي',esc(dispName)+' · '+esc(roleTxt)+' · '+(verified?'الإيميل متأكد':'الإيميل لسه مش متأكد'));
+  let acc='<div class="kv"><div class="k">الإيميل</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
+    '<div class="kv"><div class="k">الاسم المعروض</div><div class="v">'+esc(dispName)+'</div></div>'+
+    '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+esc(roleTxt)+'</div></div>'+
+    '<div class="kv"><div class="k">حالة الإيميل</div><div class="v">'+(verified?'متأكد':'لسه مش متأكد')+'</div></div>';
+  if(!verified) acc+='<div style="height:10px"></div><button class="btn ghost wide" data-a="resendverify">ابعت رسالة التأكيد تاني</button>';
+  acc+='<div class="subhead">تغيير الباسورد</div>'+
     (S.accMsg?'<div class="'+(S.accErr?'err':'ok')+'">'+esc(S.accMsg)+'</div>':'')+
     '<div class="field"><label>الباسورد الحالي</label><input id="curpass" type="password" dir="ltr" autocomplete="current-password"></div>'+
     '<div class="field"><label>الباسورد الجديد</label><input id="newpass" type="password" dir="ltr" autocomplete="new-password"></div>'+
     '<div class="field"><label>الباسورد الجديد تاني</label><input id="newpass2" type="password" dir="ltr" autocomplete="new-password"></div>'+
-    '<button class="btn wide" data-a="chpass">غيّر الباسورد</button></div>';
-
-  h+='<div class="sec">تغيير الاسم المعروض</div><div class="card pad">'+
+    '<button class="btn wide" data-a="chpass">غيّر الباسورد</button>';
+  acc+='<div class="subhead">تغيير الاسم المعروض</div>'+
     '<div class="field"><label>الاسم الجديد</label><input id="newuname" dir="auto" autocapitalize="words" placeholder="مثال: محمد"></div>'+
     '<button class="btn wide" data-a="chuser">غيّر الاسم</button>'+
     '<div class="hint">ده الاسم اللي بيظهر في قائمة الأعضاء بس. الدخول بيفضل بالإيميل والباسورد، فمفيش حاجة هتتقفل عليك.'+
-    (isAdmin()?' الاسم القديم بيفضل معروض جنب الجديد لمدة ٣٠ يوم.':'')+'</div></div>';
+    (isAdmin()?' الاسم القديم بيفضل معروض جنب الجديد لمدة ٣٠ يوم.':'')+'</div>';
+  h+=sBody('account',acc);
 
+  /* ---------- 2) الأعضاء ---------- */
   if(canManage()){
-    h+='<div class="sec">الأعضاء</div><div class="card"><div class="li" data-a="go" data-r="members"><span>👥</span><span class="sp">إدارة الأعضاء والدعوات</span><span class="mini">›</span></div></div>';
+    const all=S.members||[];
+    const pend=all.filter(m=>statusOf(m)==='pending').length;
+    const appr=all.filter(m=>{const st=statusOf(m);return st==='approved'||st==='blocked';}).length;
+    h+=sLink('👥','الأعضاء',appr+' عضو · '+pend+' طلب مستني','members');
   }
 
+  /* ---------- 3) الكتالوج ---------- */
   if(canManage()){
+    h+=sRow('catalogue','🏷️','الكتالوج','الماركات · أسماء الألوان · تعديل سعر بالجملة');
+    let cat='<div class="subhead first">الماركات</div>';
     const bl=brandsAll();
-    h+='<div class="sec">الماركات</div><div class="card pad">';
-    h+= bl.length? bl.map(b=>{
+    cat+= bl.length? bl.map(b=>{
       const n=brandUse(b).length;
       return '<div class="kv"><div class="k">'+esc(b)+(n?' <span class="mini">('+n+' صنف)</span>':'')+'</div>'+
         '<div class="v" style="display:flex;gap:6px"><button class="btn ghost sm" data-a="brandren" data-v="'+esc(b)+'">تعديل</button>'+
         '<button class="btn danger sm" data-a="branddel" data-v="'+esc(b)+'">مسح</button></div></div>';
     }).join('') : '<div class="hint">مفيش ماركات مسجلة لسه.</div>';
-    h+='<div class="field"><label>أضف ماركة</label><input id="newbrand" dir="auto" placeholder="اسم الماركة"></div>'+
+    cat+='<div class="field" style="margin-top:10px"><label>أضف ماركة</label><input id="newbrand" dir="auto" placeholder="اسم الماركة"></div>'+
       '<button class="btn wide" data-a="brandadd">أضف الماركة للقايمة</button>'+
       '<div style="height:8px"></div><button class="btn ghost wide" data-a="brandscan">ضيف الماركات اللي في الأصناف ومش في القايمة</button>'+
-      '<div class="hint">مسح ماركة بيشيلها من القايمة بس، والأصناف اللي بتستخدمها بتفضل زي ما هي ومش بتتكسر.</div></div>';
-
-    h+='<div class="sec">تعديل سعر بالجملة</div><div class="card pad">'+
+      '<div class="hint">مسح ماركة بيشيلها من القايمة بس، والأصناف اللي بتستخدمها بتفضل زي ما هي ومش بتتكسر.</div>';
+    cat+='<div class="subhead">تعديل سعر بالجملة</div>'+
       '<div class="field"><label>الماركة</label><select id="bulkbrand"><option value="">— اختار ماركة —</option>'+
         brandsAll().map(b=>'<option value="'+esc(b)+'">'+esc(b)+' ('+brandUse(b).length+' صنف)</option>').join('')+'</select></div>'+
       '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
       '<button class="btn wide" data-a="bulkpreview">معاينة قبل التنفيذ</button>'+
-      '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div></div>';
-  }
-
-  if(canManage()){
+      '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div>';
     const usedMap={};
     (S.products||[]).forEach(p=>splitList(val(p,'colours')).forEach(x=>{const c=colourMatch(x); const k=norm(c?c[0]:x); if(k) usedMap[k]=1;}));
     const allC=colourList();
     const shown=S.colourAll? allC : allC.filter(c=>usedMap[norm(c.v)]||c.custom);
     const rest=allC.length-shown.length;
-    h+='<div class="sec">أسماء الألوان</div><div class="card pad">';
-    h+='<div class="hint" style="margin-bottom:10px">غيّر اسم أي لون زي ما تحب. الاسم الجديد بيظهر في فلتر الألوان وعلى كروت الأصناف وفي نسخة القراءة، وبيتحفظ على السيرفر.</div>';
-    h+= shown.length? shown.map(function(c){
+    cat+='<div class="subhead">أسماء الألوان</div>'+
+      '<div class="hint" style="margin-bottom:10px">غيّر اسم أي لون زي ما تحب. الاسم الجديد بيظهر في فلتر الألوان وعلى كروت الأصناف وفي نسخة القراءة، وبيتحفظ على السيرفر.</div>';
+    cat+= shown.length? shown.map(function(c){
       const hx=c.hex||'transparent';
       return '<div class="kv"><div class="k"><i class="cw" style="background:'+hx+'"></i> '+esc(c.name)+(c.name!==c.en?' <span class="mini" dir="ltr">'+esc(c.en)+'</span>':'')+'</div>'+
         '<div class="v" style="display:flex;gap:6px">'+
@@ -1723,35 +1763,51 @@ function viewSettings(){
         (c.custom?'<button class="btn danger sm" data-a="colourdel" data-v="'+esc(c.v)+'">مسح</button>':'')+
         '</div></div>';
     }).join('') : '<div class="hint">مفيش ألوان مستخدمة في الأصناف لسه.</div>';
-    if(rest>0) h+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">شوف باقي الألوان ('+rest+')</button>';
-    if(S.colourAll&&rest===0) h+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">اقفل القايمة الطويلة</button>';
-    h+='<div class="field" style="margin-top:12px"><label>ضيف لون جديد</label><input id="newcolour" dir="auto" placeholder="اسم اللون"><div class="hint">لو اللون مش موجود في القايمة، اكتب اسمه هنا وهيظهر في اختيارات الألوان جوه الصنف.</div></div>'+
+    if(rest>0) cat+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">شوف باقي الألوان ('+rest+')</button>';
+    if(S.colourAll&&rest===0) cat+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">اقفل القايمة الطويلة</button>';
+    cat+='<div class="field" style="margin-top:12px"><label>ضيف لون جديد</label><input id="newcolour" dir="auto" placeholder="اسم اللون"><div class="hint">لو اللون مش موجود في القايمة، اكتب اسمه هنا وهيظهر في اختيارات الألوان جوه الصنف.</div></div>'+
       '<div class="field"><label>لون الشريحة</label><input id="newcolourhex" type="color" value="#808080" style="height:44px;width:100%;padding:4px"></div>'+
-      '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button></div>';
+      '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button>';
+    h+=sBody('catalogue',cat);
   }
 
+  /* ---------- 4) بيانات الدفع والنسخ ---------- */
   if(canEdit()){
-    const b=bankData();
-    h+='<div class="sec">حساب CIB</div><div class="card pad">'+
-      '<div class="hint" style="margin-bottom:10px">البيانات دي بتظهر لكل اللي بيفتح الكتالوج في خانة «CIB». أي خانة تسيبها فاضية مش هتظهر، واللي تكتبه هنا هو اللي بيتنسخ لما حد يدوس عليه.</div>'+
-      '<div class="field"><label>Name · الاسم</label><input id="bankname" dir="auto" placeholder="Medical Store" value="'+esc(b.name)+'"></div>'+
-      '<div class="field"><label>Account Number · رقم الحساب</label><input id="bankacct" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="10006147462" value="'+esc(b.acct)+'"></div>'+
-      '<div class="field"><label>IBAN · الآيبان</label><input id="bankiban" dir="ltr" autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="EG.." value="'+esc(b.iban)+'"></div>'+
-      '<button class="btn wide" data-a="banksave">حفظ بيانات الحساب</button></div>';
+    h+=sRow('data','💳','بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف');
+    let d='';
+    if(canEdit()){
+      const b=bankData();
+      d+='<div class="subhead first">حساب CIB</div>'+
+        '<div class="hint" style="margin-bottom:10px">البيانات دي بتظهر لكل اللي بيفتح الكتالوج في خانة «CIB». أي خانة تسيبها فاضية مش هتظهر، واللي تكتبه هنا هو اللي بيتنسخ لما حد يدوس عليه.</div>'+
+        '<div class="field"><label>Name · الاسم</label><input id="bankname" dir="auto" placeholder="Medical Store" value="'+esc(b.name)+'"></div>'+
+        '<div class="field"><label>Account Number · رقم الحساب</label><input id="bankacct" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="10006147462" value="'+esc(b.acct)+'"></div>'+
+        '<div class="field"><label>IBAN · الآيبان</label><input id="bankiban" dir="ltr" autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="EG.." value="'+esc(b.iban)+'"></div>'+
+        '<button class="btn wide" data-a="banksave">حفظ بيانات الحساب</button>';
+    }
+    d+='<div class="subhead">نسخة احتياطية</div>'+
+      '<div class="hint" style="margin-bottom:8px">نزّل ملف فيه كل الأصناف والخانات، أو استورد ملف (زي ملف المنتجات اللي جالك).</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+      '<button class="btn ghost sm" data-a="export">⬇️ نزّل نسخة</button>'+
+      '<button class="btn ghost sm" data-a="exportread">📖 نسخة مقروءة</button>'+
+      '<label class="btn ghost sm">⬆️ استورد ملف<input type="file" accept=".json,application/json" data-import="1" style="display:none"></label>'+
+      '</div>';
+    h+=sBody('data',d);
   }
 
-  h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
-    '<div class="hint" style="margin-bottom:8px">نزّل ملف فيه كل الأصناف والخانات، أو استورد ملف (زي ملف المنتجات اللي جالك).</div>'+
-    '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-    '<button class="btn ghost sm" data-a="export">⬇️ نزّل نسخة</button>'+
-    '<button class="btn ghost sm" data-a="exportread">📖 نسخة مقروءة</button>'+
-    '<label class="btn ghost sm">⬆️ استورد ملف<input type="file" accept=".json,application/json" data-import="1" style="display:none"></label>'+
-    '</div></div>';
+  /* ---------- 5) المظهر ---------- */
+  h+=sRow('theme','🌓','المظهر',themeName);
+  h+=sBody('theme','<div class="seg">'+
+    [['light','نهاري'],['dark','ليلي'],['auto','تلقائي']].map(function(o){return '<button class="segbtn'+(themePref()===o[0]?' on':'')+'" data-a="theme" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
+    '</div><div class="hint">تلقائي بيتبع إعداد الموبايل وبيتغير لوحده لما الموبايل يتحول. اختيارك بيتحفظ على الجهاز ده.</div>');
 
-  h+='<div class="sec">مساعدة</div><div class="card"><div class="li" data-a="go" data-r="guide"><span>📖</span><span class="sp">دليل التركيب والصيانة</span><span class="mini">›</span></div>'+
-    '<div class="li" data-a="copyrules2"><span>🔑</span><span class="sp">انسخ قواعد الأمان تاني</span><span class="mini">›</span></div>'+
-    '</div>';
-  h+='<div class="hint" style="text-align:center;margin-top:18px">البيانات محفوظة على Firebase · محدش بيشوفها غير الحسابات المضافة</div>';
+  /* ---------- 6) المساعدة ---------- */
+  h+=sRow('help','📖','المساعدة','دليل التركيب · قواعد الأمان');
+  h+=sBody('help','<div class="li" data-a="go" data-r="guide"><span>📖</span><span class="sp">دليل التركيب والصيانة</span><span class="mini">›</span></div>'+
+    '<div class="li" data-a="copyrules2"><span>🔑</span><span class="sp">انسخ قواعد الأمان تاني</span><span class="mini">›</span></div>','rows');
+
+  h+='</div>';
+  h+='<div style="height:14px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>';
+  h+='<div class="hint" style="text-align:center;margin-top:16px">البيانات محفوظة على Firebase · محدش بيشوفها غير الحسابات المضافة</div>';
   h+='</div>';
   return h;
 }
@@ -2178,6 +2234,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyrules3'){const pre=document.querySelector('#mask pre');if(pre)copyText(pre.textContent);}
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
+  else if(a==='setopen'){const k=t.dataset.v||'';setOpenSet(setOpenKey()===k?'':k);render();}
   else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
