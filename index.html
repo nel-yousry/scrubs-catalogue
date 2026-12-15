@@ -413,7 +413,7 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false, up:{}
+ brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, up:{}
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -708,6 +708,12 @@ function subscribeAll(){
     maybeSeedBrands();
     if(!S.editing) render();
   },err=>{console.warn(err);}));
+  S.unsub.push(onSnapshot(doc(S.db,'meta','colours'),sn=>{
+    const d=sn.data();
+    S.coloursLoaded=true;
+    S.colours=(d&&Array.isArray(d.items))?d.items:[];
+    if(!S.editing) render();
+  },err=>{console.warn(err);}));
   if(canManage()){
     const onErr=err=>{if(err&&err.code==='permission-denied'){S.accessLost=true;S.authorized=false;render();}};
     S.unsub.push(onSnapshot(collection(S.db,'members'),sn=>{
@@ -875,11 +881,12 @@ function filtered(){
 }
 
 function catalogueColours(){
-  const seen={},out=[];
+  const seen={},out=[],ov=colourOverrides();
   (S.products||[]).forEach(p=>splitList(val(p,'colours')).forEach(x=>{
     const c=colourMatch(x), key=norm(c?c[0]:x);
     if(!key||seen[key]) return; seen[key]=1;
-    out.push({v:c?c[0]:x, ar:c?c[1]:x, hex:c?c[2]:''});
+    const o=ov[key];
+    out.push({v:c?c[0]:x, ar:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):x), hex:(o&&o.hex)?o.hex:(c?c[2]:'')});
   }));
   out.sort((a,b)=>String(a.ar).localeCompare(String(b.ar),'ar'));
   return out;
@@ -910,6 +917,37 @@ async function saveBrands(arr){
   S.brands=items; S.brandsExists=true;
   return items;
 }
+/* ---------- colours: names he can change himself, stored in meta/colours ---------- */
+function colourOverrides(){
+  const m={};
+  (S.colours||[]).forEach(c=>{ if(c&&c.v){ const k=norm(c.v); if(k) m[k]=c; } });
+  return m;
+}
+function colourList(){
+  const ov=colourOverrides(), out=[], seen={};
+  const push=function(v){
+    const k=norm(v); if(!k||seen[k]) return; seen[k]=1;
+    const c=colourMatch(v), o=ov[k];
+    out.push({v:(c?c[0]:v), name:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):v), en:(c?c[0]:v), hex:(o&&o.hex)?o.hex:(c?(c[2]||''):''), custom:!!o});
+  };
+  COLOUR_PAL.forEach(function(c){ push(c[0]); });
+  (S.colours||[]).forEach(function(c){ if(c&&c.v) push(c.v); });
+  (S.products||[]).forEach(function(p){ splitList(val(p,'colours')).forEach(push); });
+  out.sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'ar'); });
+  return out;
+}
+async function saveColours(items){
+  const clean=[];
+  (items||[]).forEach(function(c){
+    const v=String(c&&c.v||'').trim(); if(!v) return;
+    const ar=String(c.ar||v).trim()||v, hex=String(c.hex||'').trim();
+    clean.push({v:v, ar:ar, hex:hex});
+  });
+  await setDoc(doc(S.db,'meta','colours'),{items:clean,updatedAt:serverTimestamp()},{merge:true});
+  S.colours=clean;
+  return clean;
+}
+
 /* the very first run builds the list from the brands already written in products */
 let brandSeedTried=false;
 async function maybeSeedBrands(){
@@ -1219,9 +1257,9 @@ function listChips(fid){
   const cur=splitList(S.draft?S.draft.v[fid]:'');
   if(!cur.length) return '<div class="pickchips"><span class="mini">لسه مختارتش حاجة</span></div>';
   return '<div class="pickchips">'+cur.map(x=>{
-    const c=fid==='colours'?colourMatch(x):null;
+    const hx=fid==='colours'?colourHex(x):'';
     return '<button type="button" class="pchip" data-a="unpick" data-f="'+esc(fid)+'" data-v="'+esc(x)+'">'+
-      (c&&c[2]?'<i class="cw" style="background:'+c[2]+'"></i>':'')+esc(c?c[0]:x)+' ✕</button>';
+      (hx?'<i class="cw" style="background:'+hx+'"></i>':'')+esc(fid==='colours'?colourName(x):x)+' ✕</button>';
   }).join('')+'</div>';
 }
 function addListVal(fid,v){
@@ -1248,10 +1286,18 @@ function colourMatch(v){
   }
   return null;
 }
-function colourName(v){const c=colourMatch(v);return c?(S.trCol?c[1]:c[0]):v;}
-function colourHex(v){const c=colourMatch(v);return c?(c[2]||''):'';}
+function colourName(v){const o=colourOverrides()[norm(v)];if(o&&o.ar)return o.ar;const c=colourMatch(v);return c?(S.trCol?(c[1]||c[0]):c[0]):v;}
+function colourHex(v){const o=colourOverrides()[norm(v)];if(o&&o.hex)return o.hex;const c=colourMatch(v);return c?(c[2]||''):'';}
 function paletteFor(fid){
-  if(fid==='colours') return COLOUR_PAL.map(c=>({v:c[0],label:c[0],ar:c[1],code:'',hex:c[2],alts:c[3]||[]}));
+  if(fid==='colours'){
+    const base=COLOUR_PAL.map(c=>({v:c[0],label:c[0],ar:c[1],code:'',hex:c[2],alts:c[3]||[]}));
+    const have={}; base.forEach(b=>have[norm(b.v)]=1);
+    (S.colours||[]).forEach(function(c){
+      const k=norm(c&&c.v); if(!k||have[k]) return; have[k]=1;
+      base.push({v:c.v,label:c.v,ar:c.ar||c.v,code:'',hex:c.hex||'',alts:[]});
+    });
+    return base;
+  }
   if(fid==='sizes') return SIZE_PAL.map(x=>({v:x,label:x,ar:'',code:'',hex:'',alts:[]}));
   return [];
 }
@@ -1529,6 +1575,29 @@ function viewSettings(){
       '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
       '<button class="btn wide" data-a="bulkpreview">معاينة قبل التنفيذ</button>'+
       '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div></div>';
+  }
+
+  if(canManage()){
+    const usedMap={};
+    (S.products||[]).forEach(p=>splitList(val(p,'colours')).forEach(x=>{const c=colourMatch(x); const k=norm(c?c[0]:x); if(k) usedMap[k]=1;}));
+    const allC=colourList();
+    const shown=S.colourAll? allC : allC.filter(c=>usedMap[norm(c.v)]||c.custom);
+    const rest=allC.length-shown.length;
+    h+='<div class="sec">أسماء الألوان</div><div class="card pad">';
+    h+='<div class="hint" style="margin-bottom:10px">غيّر اسم أي لون زي ما تحب. الاسم الجديد بيظهر في فلتر الألوان وعلى كروت الأصناف وفي نسخة القراءة، وبيتحفظ على السيرفر.</div>';
+    h+= shown.length? shown.map(function(c){
+      const hx=c.hex||'transparent';
+      return '<div class="kv"><div class="k"><i class="cw" style="background:'+hx+'"></i> '+esc(c.name)+(c.name!==c.en?' <span class="mini" dir="ltr">'+esc(c.en)+'</span>':'')+'</div>'+
+        '<div class="v" style="display:flex;gap:6px">'+
+        '<button class="btn ghost sm" data-a="colourren" data-v="'+esc(c.v)+'">تعديل الاسم</button>'+
+        (c.custom?'<button class="btn danger sm" data-a="colourdel" data-v="'+esc(c.v)+'">مسح</button>':'')+
+        '</div></div>';
+    }).join('') : '<div class="hint">مفيش ألوان مستخدمة في الأصناف لسه.</div>';
+    if(rest>0) h+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">شوف باقي الألوان ('+rest+')</button>';
+    if(S.colourAll&&rest===0) h+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">اقفل القايمة الطويلة</button>';
+    h+='<div class="field" style="margin-top:12px"><label>ضيف لون جديد</label><input id="newcolour" dir="auto" placeholder="اسم اللون"><div class="hint">لو اللون مش موجود في القايمة، اكتب اسمه هنا وهيظهر في اختيارات الألوان جوه الصنف.</div></div>'+
+      '<div class="field"><label>لون الشريحة</label><input id="newcolourhex" type="color" value="#808080" style="height:44px;width:100%;padding:4px"></div>'+
+      '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button></div>';
   }
 
   h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
@@ -2005,6 +2074,32 @@ document.addEventListener('click',async ev=>{
     if(!miss.length) return toast('مفيش ماركات ناقصة، القايمة فيها كل اللي في الأصناف');
     try{ await saveBrands(brandsAll().concat(miss)); toast('اتضاف '+miss.length+' ماركة: '+miss.join('، '),7000); render(); }
     catch(e){ toast('مش قادر أضيف: '+(e.code||e.message||'مش معروف'),9000); }
+  }
+  else if(a==='colourmore'){S.colourAll=!S.colourAll;render();}
+  else if(a==='colourren'){
+    const cv=t.dataset.v;
+    showPrompt('اسم اللون','اكتب الاسم اللي تحبه',async function(nv){
+      try{
+        const items=(S.colours||[]).filter(c=>norm(c.v)!==norm(cv));
+        items.push({v:cv, ar:nv, hex:colourHex(cv)});
+        await saveColours(items); toast('اتغير اسم اللون'); render();
+      }catch(e){ toast('مش قادر أغيّر الاسم: '+(e.code||e.message||'مش معروف'),9000); }
+    },colourName(cv));
+  }
+  else if(a==='colourdel'){
+    const cv=t.dataset.v;
+    try{ await saveColours((S.colours||[]).filter(c=>norm(c.v)!==norm(cv))); toast('اتمسح اللون'); render(); }
+    catch(e){ toast('مش قادر أمسح اللون: '+(e.code||e.message||'مش معروف'),9000); }
+  }
+  else if(a==='colouradd'){
+    const ni=document.getElementById('newcolour'), hi=document.getElementById('newcolourhex');
+    const nv=ni?ni.value.trim():'';
+    if(!nv) return toast('اكتب اسم اللون الأول');
+    try{
+      const items=(S.colours||[]).filter(c=>norm(c.v)!==norm(nv));
+      items.push({v:nv, ar:nv, hex:(hi&&hi.value)||'#808080'});
+      await saveColours(items); toast('اتضاف «'+nv+'»'); render();
+    }catch(e){ toast('مش قادر أضيف اللون: '+(e.code||e.message||'مش معروف'),9000); }
   }
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
   else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
