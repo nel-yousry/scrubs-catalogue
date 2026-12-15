@@ -460,7 +460,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <script type="module">
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter, enableIndexedDbPersistence, arrayUnion } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
@@ -492,7 +492,7 @@ const S={
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
- chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'',
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'', audit:[], auditFor:'',
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -914,6 +914,7 @@ function render(){
   else if(S.route.name==='data') body=canEdit()?viewSetData():viewList();
   else if(S.route.name==='theme') body=viewSetTheme();
   else if(S.route.name==='stock') body=canEdit()?viewStock():viewList();
+  else if(S.route.name==='trash') body=canEdit()?viewTrash():viewList();
   else if(S.route.name==='help') body=viewSetHelp();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
@@ -1094,6 +1095,7 @@ function sortProducts(arr){
 function filtered(){
   const q=searchNorm(S.filter.q);
   return S.products.filter(p=>{
+    if(p.deleted) return false;
     const v=p.v||{};
     if(S.filter.brand&&v.brand!==S.filter.brand) return false;
     if(S.filter.gender&&v.gender!==S.filter.gender) return false;
@@ -1234,6 +1236,25 @@ async function loadStockLog(id){
     S.stockLog=sn.docs.map(d=>Object.assign({id:d.id},d.data()));
     render();
   }catch(e){ S.stockLog=[]; }
+}
+async function logAudit(id,what){
+  if(!canEdit()||!id) return;
+  try{
+    await setDoc(doc(S.db,'products',id,'private','audit'),
+      {entries:arrayUnion({at:new Date().toISOString(),by:(S.user&&S.user.email)||'',what:what||''})},{merge:true});
+  }catch(e){ console.warn('audit',e); }
+}
+async function loadAudit(id){
+  if(!canEdit()||!id) return;
+  if(S.auditFor===id) return;
+  S.auditFor=id;
+  try{
+    const sn=await getDoc(doc(S.db,'products',id,'private','audit'));
+    const d=sn.exists()?(sn.data()||{}):{};
+    const arr=Array.isArray(d.entries)?d.entries:[];
+    S.audit=arr.slice(-8).reverse();
+    render();
+  }catch(e){ S.audit=[]; }
 }
 async function loadCost(id){
   if(!canEdit()||!id) return;
@@ -1873,6 +1894,16 @@ function viewProduct(){
         '<div class="mini" style="margin-top:10px">الخانة دي مش بتتنزل لجهاز أي حد صلاحيته «مشاهدة فقط»، ولا للزوار. الحجب من قواعد فايرستور نفسها.</div>'+
       '</div>';
     }
+    if(canEdit()&&!S.editing){
+      loadAudit(p.id);
+      const au=(S.auditFor===p.id?S.audit:[]);
+      h+='<div class="card pad" style="margin-top:12px">'+
+        '<div class="pv-lab">سجل التعديلات</div>'+
+        (au.length? au.map(function(e){return '<div class="strow"><div class="stn">'+esc(e.what||'تعديل')+
+            '<div class="mini">'+esc(fmtWhen(e.at))+(e.by?' · '+esc(e.by):'')+'</div></div></div>';}).join('')
+          : '<div class="mini">مفيش تعديلات مسجلة لسه.</div>')+
+      '</div>';
+    }
     if(S.cust&&storeWa()) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
     h+='<div style="margin-top:'+(S.cust?'8px':'14px')+'"><button class="btn'+(S.cust?' ghost':'')+' wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
     if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
@@ -1955,6 +1986,36 @@ function setPage(title,sub,body){
 }
 
 /* ---------- settings: one row per page ---------- */
+function viewTrash(){
+  const gone=S.products.filter(p=>p.deleted);
+  const row=p=>'<div class="strow"><div class="stn">'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+
+    (val(p,'brand')?'<span class="mini"> · '+esc(val(p,'brand'))+'</span>':'')+
+    (p.deletedAt?'<div class="mini">'+esc(fmtWhen(p.deletedAt))+(p.deletedBy?' · '+esc(p.deletedBy):'')+'</div>':'')+'</div>'+
+    '<button class="btn ghost sm" data-a="restore" data-id="'+p.id+'">رجّع</button>'+
+    '<button class="btn danger sm" data-a="purge" data-id="'+p.id+'">امسح خالص</button></div>';
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div style="flex:1"><h1>سلة المحذوفات</h1>'+
+    '<div class="sub">'+gone.length+' صنف</div></div></div></div><div class="wrap">';
+  h+='<div class="card pad">'+(gone.length?gone.map(row).join(''):'<div class="mini">السلة فاضية.</div>')+'</div>';
+  h+='<div class="hint" style="margin-top:12px;text-align:center">«امسح خالص» بيشيل الصنف من قاعدة البيانات نهائي ومش بيرجع.</div></div>';
+  return h;
+}
+async function restoreProduct(id){
+  try{
+    await setDoc(doc(S.db,'products',id),{deleted:false,deletedAt:null,deletedBy:null},{merge:true});
+    const lp=S.products.find(x=>x.id===id); if(lp) lp.deleted=false;
+    await logAudit(id,'اترجّع من سلة المحذوفات');
+    toast('رجع للكتالوج'); render();
+  }catch(e){ toast('مش قادر أرجّعه'); }
+}
+async function purgeProduct(id){
+  try{
+    await deleteVersions(id);
+    await deleteDoc(doc(S.db,'products',id));
+    S.products=S.products.filter(x=>x.id!==id);
+    toast('اتمسح خالص'); render();
+  }catch(e){ toast('مش قادر أمسحه'); }
+}
+
 function viewStock(){
   const ps=S.products.slice().filter(p=>String(p.cat||'')!=='stethoscopes');
   const missing=ps.filter(p=>stockOf(p)===null);
@@ -1992,6 +2053,7 @@ function viewSettings(){
     h+=sLink(ICO_FIELDS,'الخانات','أي خانة تزودها هنا بتظهر في كل الأصناف','fields');
     h+=sLink(ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف','data');
     h+=sLink(ICO_TAG,'المخزون','اللي خلص · اللي محتاج إدخال كمية','stock');
+    h+=sLink(ICO_BOOK,'سلة المحذوفات','أصناف متمسوحة تقدر ترجّعها','trash');
   }
   if(canEdit()&&!S.cust){
     h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
@@ -2540,6 +2602,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='stocksave'){const el=document.getElementById('stockin');setStock(S.route.id,(el&&el.value)||0,'');}
   else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
   else if(a==='costsave'){const el=document.getElementById('costin');saveCost(S.route.id,(el&&el.value)||0);}
+  else if(a==='restore'){restoreProduct(t.dataset.id);}
+  else if(a==='purge'){const id=t.dataset.id;showConfirm('مسح خالص','الصنف هيتشال من قاعدة البيانات نهائي ومش هيرجع.',()=>purgeProduct(id),'امسح خالص');}
   else if(a==='copycustlink'){copyText(customerLink());}
   else if(a==='savewa'){saveWa();}
   else if(a==='sharewa'){downloadShare();}
@@ -2567,8 +2631,11 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='del'){
     showConfirm('مسح الصنف','الصنف هيتشال من الكتالوج لكل الناس. مش هيترجع.',async()=>{
-      await deleteVersions(S.route.id);
-      try{await deleteDoc(doc(S.db,'products',S.route.id));}catch(e){toast('مش قادر أمسح');}
+      try{
+        await setDoc(doc(S.db,'products',S.route.id),{deleted:true,deletedAt:new Date().toISOString(),deletedBy:(S.user&&S.user.email)||''},{merge:true});
+        const lp=S.products.find(x=>x.id===S.route.id); if(lp) lp.deleted=true;
+        await logAudit(S.route.id,'اتحط في سلة المحذوفات');
+      }catch(e){toast('مش قادر أمسح');}
       S.editing=false;S.draft=null;location.hash='#/';render();
     },'امسح');
   }
@@ -3146,6 +3213,7 @@ async function flushSave(){
   const lp=S.products.find(x=>x.id===id); if(lp) lp.v=Object.assign({},lp.v,patch.v);
   try{await setDoc(doc(S.db,'products',id),patch,{merge:true});}
   catch(e){toast('مش قادر أحفظ: '+(e.code||e.message));}
+  logAudit(id,'تعديل بيانات الصنف');
 }
 
 async function saveLogoPos(){
@@ -4225,6 +4293,7 @@ function parseHash(){
   if(h==='/data') return {name:'data'};
   if(h==='/theme') return {name:'theme'};
   if(h==='/stock') return {name:'stock'};
+  if(h==='/trash') return {name:'trash'};
   if(h==='/help') return {name:'help'};
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
