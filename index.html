@@ -29,6 +29,13 @@ a{color:#0f6d68}
 .sec-empty .big{font-size:26px;margin-bottom:6px}
 .bar .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gbtn{white-space:nowrap}
+/* ---------- three section tiles above the product grid ---------- */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:9px 0}
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);padding:14px 6px;min-height:96px;font-family:inherit;color:var(--text);cursor:pointer;-webkit-appearance:none;appearance:none}
+.tile:active{opacity:.85}
+.tile .t-ico{width:36px;height:36px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:17px;line-height:1}
+.tile .t-t{font-size:12.5px;font-weight:700;text-align:center;line-height:1.35;max-width:100%}
+.tile .t-n{position:absolute;top:7px;inset-inline-start:7px;font-size:11px;color:var(--muted);background:var(--surface2);border-radius:999px;padding:1px 7px}
 /* ---------- CIB bank details ---------- */
 .bankcard{display:flex;flex-direction:column;gap:10px}
 .bankrow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface2);cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -772,6 +779,7 @@ function render(){
   else if(S.route.name==='care') body=viewCare();
   else if(S.route.name==='bank') body=viewBank();
   else if(S.route.name==='overhead') body=viewOverhead();
+  else if(S.route.name==='crocs') body=viewCrocs();
   else if(S.route.name==='steth') body=viewSteth();
   else body=viewList();
   app.innerHTML=body+tabs();
@@ -1172,11 +1180,12 @@ function viewList(){
     '</div>':'')+
     '</div>';
 
-  h+='<div class="wrap wide" style="padding-bottom:0">'+
-    '<button class="hbar" data-a="go" data-r="overhead"><span class="hb-ico">🧾</span><span class="hb-t">قائمة الأوفر هيد</span><span class="hb-a">‹</span></button>'+
-    '<button class="hbar" data-a="go" data-r="steth"><span class="hb-ico">🩺</span><span class="hb-t">السماعات الطبية</span>'+
-      ((n=>n?'<span class="hb-n">'+n+'</span>':'')(filtered().filter(p=>String(p.cat||'')==='stethoscopes').length))+'<span class="hb-a">‹</span></button>'+
-  '</div>';
+  const stethN=filtered().filter(p=>String(p.cat||'')==='stethoscopes').length;
+  h+='<div class="wrap wide" style="padding-bottom:0"><div class="tiles">'+
+    '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span></button>'+
+    '<button class="tile" data-a="go" data-r="steth"><span class="t-ico">🩺</span><span class="t-t">السماعات الطبية</span>'+(stethN?'<span class="t-n">'+stethN+'</span>':'')+'</button>'+
+    '<button class="tile" data-a="go" data-r="crocs"><span class="t-ico">🥿</span><span class="t-t">كروكس</span>'+(CROCS_ITEMS.length?'<span class="t-n">'+CROCS_ITEMS.length+'</span>':'')+'</button>'+
+  '</div></div>';
 
   if(!ps.length){
     /* while later groups are still on their way, an empty result is not final */
@@ -1750,6 +1759,29 @@ function viewSteth(){
   return h;
 }
 
+const CROCS_ITEMS=[{"n":"ديزني","e":"Disney","p":"450","img":"crocs-1.jpg"},{"n":"كلوج","e":"Clog","p":"475","img":"crocs-2.jpg"},{"n":"دويت نسائي","e":"Duet Female","p":"475","img":"crocs-3.jpg"},{"n":"دويت","e":"Duet","p":"650","img":"crocs-4.jpg"},{"n":"دويت مطبوع","e":"Duet Printed","p":"650","img":"crocs-5.jpg"},{"n":"كوكو","e":"Coco","p":"650","img":"crocs-6.jpg"}];
+function viewCrocs(){
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>كروكس</h1></div></div></div>';
+  h+='<div class="wrap wide">';
+  if(!CROCS_ITEMS.length){
+    h+='<div class="card pad"><div class="oh-empty">الصفحة لسه فاضية. الكروكس هيتضاف هنا.</div></div>';
+  }else{
+    h+='<div class="grid ohgrid">'+CROCS_ITEMS.map(it=>
+      '<div class="card ohcard">'+
+        '<div class="ohimg">'+(it.img?'<img src="'+esc(it.img)+'" alt="" loading="lazy">':'<div class="ohph">مفيش صورة</div>')+'</div>'+
+        '<div class="ohbody">'+
+          '<h3>'+esc(it.n)+'</h3>'+
+          (it.e?'<div class="ohb" dir="ltr">'+esc(it.e)+'</div>':'')+
+          ([it.b,it.g].filter(Boolean).length?'<div class="ohb">'+esc([it.b,it.g].filter(Boolean).join(' · '))+'</div>':'')+
+          (it.c?'<div class="ohb">الألوان: '+esc(it.c)+'</div>':'')+
+          (it.d?'<div class="ohn">'+esc(it.d)+'</div>':'')+
+          (it.p?'<div class="ohp">'+esc(it.p)+' جنيه</div>':'')+
+        '</div>'+
+      '</div>').join('')+'</div>';
+  }
+  h+='</div>';
+  return h;
+}
 function viewOverhead(){
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>قائمة الأوفر هيد</h1></div></div></div>';
   h+='<div class="wrap wide">';
@@ -3437,6 +3469,7 @@ function parseHash(){
   if(h==='/care') return {name:'care'};
   if(h==='/bank') return {name:'bank'};
   if(h==='/overhead') return {name:'overhead'};
+  if(h==='/crocs') return {name:'crocs'};
   if(h==='/steth') return {name:'steth'};
   if(h==='/members') return {name:'members'};
   if(h==='/invite'||h.indexOf('/invite/')===0) return {name:'invite',code:h.slice(8)||null};
