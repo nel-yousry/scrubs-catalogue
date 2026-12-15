@@ -926,9 +926,10 @@ function colourOverrides(){
 function colourList(){
   const ov=colourOverrides(), out=[], seen={};
   const push=function(v){
-    const k=norm(v); if(!k||seen[k]) return; seen[k]=1;
-    const c=colourMatch(v), o=ov[k];
-    out.push({v:(c?c[0]:v), name:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):v), en:(c?c[0]:v), hex:(o&&o.hex)?o.hex:(c?(c[2]||''):''), custom:!!o});
+    const c=colourMatch(v), canon=(c?c[0]:String(v||'').trim()), k=norm(canon);
+    if(!k||seen[k]) return; seen[k]=1;
+    const o=ov[k];
+    out.push({v:canon, name:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):canon), en:canon, hex:(o&&o.hex)?o.hex:(c?(c[2]||''):''), custom:!!o});
   };
   COLOUR_PAL.forEach(function(c){ push(c[0]); });
   (S.colours||[]).forEach(function(c){ if(c&&c.v) push(c.v); });
