@@ -405,6 +405,9 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .sbody .li:last-child{border-bottom:0}
 .subhead{font-size:12.5px;font-weight:700;color:var(--text);margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
 .subhead.first{margin-top:6px;padding-top:0;border-top:0}
+.sico .ico{width:18px;height:18px}
+.lico{display:grid;place-items:center;color:var(--muted)}
+.lico .ico{width:17px;height:17px}
 .scard>*:last-child{border-bottom:0}
 </style>
 <script type="importmap">
@@ -1672,13 +1675,23 @@ function memberStateBadge(u,blocked,status){
   return '<span class="badge" style="background:#e3f3ea;color:#0f6d68">مقبول</span>';
 }
 
+function sIco(d){
+  return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
+}
+const ICO_USER='<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6"/>';
+const ICO_USERS='<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-2a3.8 3.8 0 0 0-3-3.6"/><path d="M16 3.6a3.5 3.5 0 0 1 0 6.8"/>';
+const ICO_TAG='<path d="M3 4h8l9.5 9.5-8 8L3 12z"/><circle cx="7.5" cy="7.5" r="1.4"/>';
+const ICO_CARD='<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/>';
+const ICO_MOON='<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
+const ICO_BOOK='<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>';
+const ICO_KEY='<circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/><path d="M17.5 17.5l2-2"/>';
 const SET_OPEN_KEY='scrubs-settings-open';
 function setOpenKey(){try{return localStorage.getItem(SET_OPEN_KEY)||'';}catch(e){return '';}}
 function setOpenSet(k){try{localStorage.setItem(SET_OPEN_KEY,k||'');}catch(e){}}
 function sRow(k,icon,title,sub){
   const open=setOpenKey()===k;
   return '<div class="srow'+(open?' on':'')+'" data-a="setopen" data-v="'+k+'">'+
-    '<span class="sico">'+icon+'</span>'+
+    '<span class="sico">'+sIco(icon)+'</span>'+
     '<span class="stxt"><span class="stt">'+title+'</span>'+(sub?'<span class="ss">'+sub+'</span>':'')+'</span>'+
     '<span class="schev">'+(open?'▴':'›')+'</span></div>';
 }
@@ -1686,7 +1699,7 @@ function sBody(k,html,cls){
   return setOpenKey()===k? '<div class="sbody'+(cls?' '+cls:'')+'">'+html+'</div>' : '';
 }
 function sLink(icon,title,sub,r){
-  return '<div class="srow" data-a="go" data-r="'+r+'"><span class="sico">'+icon+'</span>'+
+  return '<div class="srow" data-a="go" data-r="'+r+'"><span class="sico">'+sIco(icon)+'</span>'+
     '<span class="stxt"><span class="stt">'+title+'</span>'+(sub?'<span class="ss">'+sub+'</span>':'')+'</span>'+
     '<span class="schev">›</span></div>';
 }
@@ -1700,7 +1713,7 @@ function viewSettings(){
   h+='<div class="scard">';
 
   /* ---------- 1) حسابي ---------- */
-  h+=sRow('account','👤','حسابي',esc(dispName)+' · '+esc(roleTxt)+' · '+(verified?'الإيميل متأكد':'الإيميل لسه مش متأكد'));
+  h+=sRow('account',ICO_USER,'حسابي',esc(dispName)+' · '+esc(roleTxt)+' · '+(verified?'الإيميل متأكد':'الإيميل لسه مش متأكد'));
   let acc='<div class="kv"><div class="k">الإيميل</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
     '<div class="kv"><div class="k">الاسم المعروض</div><div class="v">'+esc(dispName)+'</div></div>'+
     '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+esc(roleTxt)+'</div></div>'+
@@ -1724,12 +1737,12 @@ function viewSettings(){
     const all=S.members||[];
     const pend=all.filter(m=>statusOf(m)==='pending').length;
     const appr=all.filter(m=>{const st=statusOf(m);return st==='approved'||st==='blocked';}).length;
-    h+=sLink('👥','الأعضاء',appr+' عضو · '+pend+' طلب مستني','members');
+    h+=sLink(ICO_USERS,'الأعضاء',appr+' عضو · '+pend+' طلب مستني','members');
   }
 
   /* ---------- 3) الكتالوج ---------- */
   if(canManage()){
-    h+=sRow('catalogue','🏷️','الكتالوج','الماركات · أسماء الألوان · تعديل سعر بالجملة');
+    h+=sRow('catalogue',ICO_TAG,'الكتالوج','الماركات · أسماء الألوان · تعديل سعر بالجملة');
     let cat='<div class="subhead first">الماركات</div>';
     const bl=brandsAll();
     cat+= bl.length? bl.map(b=>{
@@ -1773,7 +1786,7 @@ function viewSettings(){
 
   /* ---------- 4) بيانات الدفع والنسخ ---------- */
   if(canEdit()){
-    h+=sRow('data','💳','بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف');
+    h+=sRow('data',ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف');
     let d='';
     if(canEdit()){
       const b=bankData();
@@ -1795,15 +1808,15 @@ function viewSettings(){
   }
 
   /* ---------- 5) المظهر ---------- */
-  h+=sRow('theme','🌓','المظهر',themeName);
+  h+=sRow('theme',ICO_MOON,'المظهر',themeName);
   h+=sBody('theme','<div class="seg">'+
     [['light','نهاري'],['dark','ليلي'],['auto','تلقائي']].map(function(o){return '<button class="segbtn'+(themePref()===o[0]?' on':'')+'" data-a="theme" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
     '</div><div class="hint">تلقائي بيتبع إعداد الموبايل وبيتغير لوحده لما الموبايل يتحول. اختيارك بيتحفظ على الجهاز ده.</div>');
 
   /* ---------- 6) المساعدة ---------- */
-  h+=sRow('help','📖','المساعدة','دليل التركيب · قواعد الأمان');
-  h+=sBody('help','<div class="li" data-a="go" data-r="guide"><span>📖</span><span class="sp">دليل التركيب والصيانة</span><span class="mini">›</span></div>'+
-    '<div class="li" data-a="copyrules2"><span>🔑</span><span class="sp">انسخ قواعد الأمان تاني</span><span class="mini">›</span></div>','rows');
+  h+=sRow('help',ICO_BOOK,'المساعدة','دليل التركيب · قواعد الأمان');
+  h+=sBody('help','<div class="li" data-a="go" data-r="guide"><span class="lico">'+sIco(ICO_BOOK)+'</span><span class="sp">دليل التركيب والصيانة</span><span class="mini">›</span></div>'+
+    '<div class="li" data-a="copyrules2"><span class="lico">'+sIco(ICO_KEY)+'</span><span class="sp">انسخ قواعد الأمان تاني</span><span class="mini">›</span></div>','rows');
 
   h+='</div>';
   h+='<div style="height:14px"></div><button class="btn ghost wide" data-a="signout">تسجيل خروج</button>';
