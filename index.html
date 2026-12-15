@@ -1242,6 +1242,7 @@ async function logAudit(id,what){
   try{
     await setDoc(doc(S.db,'products',id,'private','audit'),
       {entries:arrayUnion({at:new Date().toISOString(),by:(S.user&&S.user.email)||'',what:what||''})},{merge:true});
+    S.auditFor='';
   }catch(e){ console.warn('audit',e); }
 }
 async function loadAudit(id){
