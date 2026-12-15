@@ -1468,10 +1468,11 @@ function viewReorder(){
 
 function viewList(){
   if(S.reorder) return viewReorder();
+  const live=S.products.filter(function(x){return !x.deleted;});
   const ps=sortProducts(filtered().filter(p=>String(p.cat||'')!=='stethoscopes'));
-  const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
+  const brands=[...new Set(live.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
-  let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
+  let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+live.length+' صنف · '+brands.length+' ماركة</div></div>'+
     (canEdit()&&!S.cust?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     (S.cust?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>')+
