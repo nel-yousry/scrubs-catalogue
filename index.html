@@ -730,7 +730,7 @@ function myRole(){
 function isAdmin(){return myRole()==='manage';}
 function canEdit(){const r=myRole();return r==='edit'||r==='manage';}
 function canManage(){return myRole()==='manage';}
-function roleLabel(r){return r==='manage'?'إدارة الأعضاء':(r==='edit'?'تعديل':'مشاهدة فقط');}
+function roleLabel(r){return r==='manage'?'شريك في القهوة':(r==='edit'?'يقدر يعدل':'مشاهدة فقط');}
 function tsMs(v){if(!v) return 0;if(typeof v==='number') return v;if(v.seconds) return v.seconds*1000;if(v.toMillis) return v.toMillis();return 0;}
 function fmtDate(v){const ms=tsMs(v);if(!ms) return '';const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 
@@ -1700,7 +1700,7 @@ function viewSettings(){
   const em=norm(S.user?S.user.email:'');
   const verified=!!(S.user&&S.user.emailVerified);
   const dispName=(S.me&&S.me.username)||emailToUser(em);
-  const roleTxt=isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole());
+  const roleTxt=roleLabel(myRole());
   const themeName=themePref()==='dark'?'ليلي':(themePref()==='light'?'نهاري':'تلقائي');
   let h='<div class="bar"><div class="top"><div><h1>الإعدادات</h1><div class="sub">'+esc(S.cfg.projectId)+'</div></div></div></div><div class="wrap">';
   h+='<div class="scard">';
@@ -1728,7 +1728,7 @@ function viewSetAccount(){
   const em=norm(S.user?S.user.email:'');
   const verified=!!(S.user&&S.user.emailVerified);
   const dispName=(S.me&&S.me.username)||emailToUser(em);
-  const roleTxt=isAdmin()?'صاحب الكتالوج (أدمن)':roleLabel(myRole());
+  const roleTxt=roleLabel(myRole());
   let b='<div class="kv"><div class="k">الإيميل</div><div class="v" dir="ltr">'+esc(em)+'</div></div>'+
     '<div class="kv"><div class="k">الاسم المعروض</div><div class="v">'+esc(dispName)+'</div></div>'+
     '<div class="kv"><div class="k">الصلاحية</div><div class="v">'+esc(roleTxt)+'</div></div>'+
@@ -2019,7 +2019,7 @@ function viewGuide(){
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">قواعد الأمان</h3>'+
    '<pre class="rules" id="rulesbox">'+esc(rulesText())+'</pre>'+
    '<div style="height:8px"></div><button class="btn ghost wide" data-a="copyrules">📋 انسخ</button>'+
-   '<div class="hint" style="margin-top:8px">القواعد دي هي اللي بتحمي البيانات على السيرفر. مفيش إيميل أدمن مكتوب جواها: الصلاحية جاية من سجل العضو في قاعدة البيانات، واللي صلاحيته «إدارة الأعضاء» هو اللي يقدر يضيف أو يشيل.</div></div>';
+   '<div class="hint" style="margin-top:8px">القواعد دي هي اللي بتحمي البيانات على السيرفر. مفيش إيميل أدمن مكتوب جواها: الصلاحية جاية من سجل العضو في قاعدة البيانات، واللي صلاحيته «شريك في القهوة» هو اللي يقدر يضيف أو يشيل.</div></div>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تضيف زميل</h3>'+
    '<p>الزميل بيعمل حساب بإيميله من شاشة الدخول، وفايربيز بتبعتله رسالة تأكيد. لازم يدوس على اللينك الأول — قبل كده طلبه مش بيوصل خالص.</p><p>بعد التأكيد، طلبه بيظهر في «الأعضاء» تحت «طلبات الانضمام». «اقبل» يدخل، و«ارفض» بيطلعلك تأكيد قبل ما يتم.</p><p class="hint">الإيميل المرفوض مش بيقدر يقدّم تاني، ولو غيرت رأيك اكتبه في خانة «سامحوا المرة دي» في نفس الشاشة.</p>';
   h+='<div class="card pad"><h3 style="font-size:15px;margin-bottom:8px">إزاي تشيل حد</h3>'+
