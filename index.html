@@ -1833,7 +1833,7 @@ function viewMembers(){
   h+='<div class="hint" style="margin-top:8px">مش بيظهر هنا غير الإيميل اللي صاحبه دوس على لينك التأكيد.</div></div>';
 
   h+='<div class="sec">سامحوا المرة دي</div><div class="card pad">'+
-    '<div class="hint" style="margin-bottom:8px">لو رفضت إيميل وبعدين غيرت رأيك، اكتبه هنا بالظبط. هيتشال من قائمة المرفوضين، ويقدر يقدّم طلب جديد بنفسه — والموافقة لسه بإيدك.</div>'+
+    '<div class="hint" style="margin-bottom:8px">لو رفضت إيميل وبعدين غيرت رأيك، اكتبه هنا بالظبط. هيتشال من قائمة المرفوضين نهائي، ويدخل قايمة الأعضاء بصلاحية «مشاهدة فقط» — وتقدر تغيّرها أو توقفه من هناك في أي وقت.</div>'+
     (S.pardonMsg?'<div class="'+(S.pardonErr?'err':'ok')+'">'+esc(S.pardonMsg)+'</div>':'')+
     '<div class="field"><label>إيميل اللي عايز تسامحه</label><input id="pardonemail" type="email" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="name@gmail.com"></div>'+
     '<button class="btn wide" data-a="pardon">سامحه</button></div>';
@@ -2221,7 +2221,7 @@ document.addEventListener('click',async ev=>{
     render();
   }
   else if(a==='wave'){waveSwap();}
-  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.authorized=false;S.draft=null;S.editing=false;unsubAll();location.hash='#/';render();}
+  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.me=null;S.draft=null;S.editing=false;S.pending=false;S.rejected=false;S.blocked=false;S.needVerify=false;S.accessLost=false;S.offlineErr=false;S.guest=true;S.authorized=true;unsubAll();location.hash='#/';render();}
 
   else if(a==='copyrules'||a==='copyrules2'){
     let txt='';
