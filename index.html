@@ -1747,7 +1747,7 @@ function viewProduct(){
         '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
-    if(S.cust) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
+    if(S.cust&&storeWa()) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
     h+='<div style="margin-top:'+(S.cust?'8px':'14px')+'"><button class="btn'+(S.cust?' ghost':'')+' wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
     if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
@@ -1856,7 +1856,7 @@ function viewSettings(){
       '<button class="btn ghost wide" data-a="copycustlink">انسخ لينك الزباين</button>'+
       '<div class="field" style="margin-top:12px"><label>رقم واتساب الطلبات</label><input id="waphone" dir="ltr" inputmode="tel" autocomplete="off" placeholder="201012345678" value="'+esc(storeWa())+'"></div>'+
       '<button class="btn wide" data-a="savewa">حفظ رقم الواتساب</button>'+
-      '<div class="hint">اكتب الرقم بالكود الدولي، من غير + ومن غير مسافات. مثال: 201012345678. الرقم ده اللي زرار «اطلب على واتساب» بيفتح عليه.</div>'+
+      '<div class="hint">اكتب الرقم بالكود الدولي، من غير + ومن غير مسافات. مثال: 201012345678. الرقم ده اللي زرار «اطلب على واتساب» بيفتح عليه. لحد ما تحفظه، الزرار مش بيظهر للزبون.</div>'+
       '</div><div class="scard">';
   }
   h+=sLink(ICO_MOON,'المظهر',themeName,'theme');
