@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function memberDoc() { return /databases/$(database)/documents/members/$(myEmail()); }
+    function hasMember() { return signedIn() && exists(memberDoc()); }
+    function mdata() { return get(memberDoc()).data; }
+    function statusOf() {
+      return hasMember() ? (mdata().keys().hasAny(['status']) ? mdata().status : 'approved') : 'none';
+    }
+    function isApproved() {
+      return hasMember() && statusOf() == 'approved'
+        && (!mdata().keys().hasAny(['blocked']) || mdata().blocked != true);
+    }
+    function roleOf() {
+      return isApproved() ? (mdata().keys().hasAny(['role']) ? mdata().role : 'view') : 'none';
+    }
+    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }
+    function canManage() { return roleOf() == 'manage'; }
+
+    match /products/{id} {
+      allow read: if true;
+      allow write: if canEdit();
+      match /versions/{vid} { allow read, write: if canEdit(); }
+    }
+    match /meta/{id} { allow read: if true; allow write: if canEdit(); }
+
+    match /members/{id} {
+      allow get: if signedIn() && (id == myEmail() || canManage());
+      allow list: if canManage();
+      allow create: if canManage()
+        || (signedIn() && id == myEmail()
+            && request.auth.token.email_verified == true
+            && request.resource.data.keys().hasOnly(['email','username','status','requestedAt'])
+            && request.resource.data.email == myEmail()
+            && request.resource.data.status == 'pending');
+      allow update: if canManage()
+        || (signedIn() && id == myEmail()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username','lastSeen']));
+      allow delete: if canManage();
+    }
+
+    match /invites/{code} { allow read, write: if canManage(); }
+
+    match /chat/{id} {
+      allow read: if isApproved();
+      allow create: if isApproved()
+        && request.resource.data.keys().hasOnly(['uid','email','name','text','img','at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 1000
+        && (request.resource.data.img == null
+            || (request.resource.data.img is string && request.resource.data.img.size() <= 400));
+      allow update: if false;
+      allow delete: if canManage() || (isApproved() && resource.data.uid == request.auth.uid);
+    }
+  }
+}
