@@ -405,6 +405,21 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .scard>*:last-child{border-bottom:0}
 .scard .li{border-bottom:1px solid var(--line)}
 .scard .li:last-child{border-bottom:0}
+/* ---------- public chat ---------- */
+.chatwrap{padding-bottom:120px}
+.cmsg{max-width:88%;margin:0 0 8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:var(--sh)}
+.cmsg.mine{margin-inline-start:auto;background:rgba(47,120,90,.13);border-color:rgba(47,120,90,.35)}
+.cmeta{font-size:11px;color:var(--muted);margin-bottom:3px}
+.ctext{font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.cimg img{display:block;max-width:100%;border-radius:10px;margin-top:6px}
+.ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
+.ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
+.ccwrap textarea{flex:1;min-height:38px;max-height:110px;resize:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-family:inherit;font-size:14px;background:var(--surface);color:var(--text)}
+.cattach{display:flex;align-items:center;justify-content:center;height:38px;min-width:44px;cursor:pointer}
+.cprev{position:relative;max-width:110px;margin:6px auto 0}
+.cprev img{width:100%;border-radius:8px;display:block}
+.cprevx{position:absolute;top:-6px;inset-inline-end:-6px;border:0;background:#111;color:#fff;border-radius:50%;width:22px;height:22px;line-height:20px;font-size:14px;cursor:pointer}
+.ccount{max-width:760px;margin:2px auto 0;text-align:left;font-size:11px;color:var(--muted);min-height:14px}
 </style>
 <script type="importmap">
 {"imports":{
@@ -451,7 +466,8 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{}
+ brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{},
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -608,6 +624,19 @@ function rulesText(){
 "    }",
 "",
 "    match /invites/{code} { allow read, write: if canManage(); }",
+    "",
+    "    match /chat/{id} {",
+    "      allow read: if isApproved();",
+    "      allow create: if isApproved()",
+    "        && request.resource.data.keys().hasOnly(['uid','email','name','text','img','at'])",
+    "        && request.resource.data.uid == request.auth.uid",
+    "        && request.resource.data.text is string",
+    "        && request.resource.data.text.size() <= 1000",
+    "        && (request.resource.data.img == null",
+    "            || (request.resource.data.img is string && request.resource.data.img.size() <= 400));",
+    "      allow update: if false;",
+    "      allow delete: if canManage() || (isApproved() && resource.data.uid == request.auth.uid);",
+    "    }",
 "  }",
 "}"
   ].join('\n');
@@ -834,9 +863,11 @@ function render(){
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
-  if(S.guest&&['settings','fields','members','guide','overhead','account','catalogue','data','theme','help'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+  if(S.guest&&['settings','fields','members','guide','overhead','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+  if(S.route.name!=='chat'&&S.chat.unsub) stopChatSub();
   let body='';
   if(S.route.name==='product') body=viewProduct();
+  else if(S.route.name==='chat') body=viewChat();
   else if(S.route.name==='fields') body=canEdit()?viewFields():viewList();
   else if(S.route.name==='members') body=canManage()?viewMembers():viewList();
   else if(S.route.name==='settings') body=viewSettings();
@@ -862,7 +893,7 @@ function tabs(){
   const I=(d)=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
   return '<div class="tabs">'+
    '<button data-a="go" data-r="list" class="'+on('list')+'">'+I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')+'الكتالوج</button>'+
-(S.guest?'':'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>')+
+(S.guest?'':'<button data-a="go" data-r="chat" class="'+on('chat')+'">'+I('<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8z"/>')+'المحادثة</button>')+(S.guest?'':'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>')+
   '</div>';
 }
 
@@ -2249,6 +2280,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyrules3'){const pre=document.querySelector('#mask pre');if(pre)copyText(pre.textContent);}
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
+  else if(a==='chatsend'){chatSend();}
+  else if(a==='chatolder'){chatOlder();}
+  else if(a==='chatimgclear'){S.chat.img=null;render();}
   else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
@@ -2656,6 +2690,7 @@ document.addEventListener('change',ev=>{
   const el=ev.target;
   if(el.dataset&&el.dataset.file){const f=el.files&&el.files[0];if(f)handleImage(el.dataset.file,f);el.value='';return;}
   if(el.dataset&&el.dataset.import){const f=el.files&&el.files[0];if(f)importJson(f);el.value='';return;}
+  if(el.dataset&&el.dataset.chatimg){const f=el.files&&el.files[0];if(f)chatPickImage(f);el.value='';return;}
   if(el.dataset&&el.dataset.fld!==undefined&&el.dataset.fld!==''){
     const i=+el.dataset.fld,k=el.dataset.k,f=S.schema[i]; if(!f) return;
     if(k==='card') f.card=el.checked;
@@ -3651,12 +3686,132 @@ async function importJson(file){
   ]);
 }
 
+/* ---------- public chat ---------- */
+const CHAT_CLOUD='mkpryapv';
+const CHAT_PRESET='scrubs_unsigned';
+const CHAT_PAGE=20;
+function chatEnter(){
+  if(S.chat.unsub||!S.db||!S.user) return;
+  S.chat.loading=!S.chat.live.length;
+  const q=query(collection(S.db,'chat'),orderBy('at','desc'),limit(CHAT_PAGE));
+  S.chat.unsub=onSnapshot(q,function(snap){
+    S.chat.docs=snap.docs;
+    S.chat.live=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+    S.chat.loading=false; S.chat.err='';
+    if(S.route.name==='chat') chatPaint(); else render();
+  },function(err){
+    S.chat.err=(err&&err.code)||'error'; S.chat.loading=false;
+    if(S.route.name==='chat') render();
+  });
+}
+function stopChatSub(){
+  try{ if(S.chat.unsub) S.chat.unsub(); }catch(e){}
+  S.chat.unsub=null; S.chat.live=[]; S.chat.older=[]; S.chat.docs=[];
+}
+function chatRows(){ return S.chat.older.concat(S.chat.live).slice().reverse(); }
+function chatListHtml(){
+  const rows=chatRows();
+  const em=norm(S.user?S.user.email:'');
+  let h='';
+  if(S.chat.err) h+='<div class="mini" style="text-align:center;padding:14px">مش قادر أحمّل المحادثة ('+esc(S.chat.err)+')</div>';
+  else if(S.chat.loading&&!rows.length) h+='<div class="mini" style="text-align:center;padding:14px">بحمّل…</div>';
+  if(S.chat.live.length>=CHAT_PAGE||S.chat.older.length)
+    h+='<button class="btn ghost sm" data-a="chatolder" style="margin:2px auto 10px;display:block">'+(S.chat.olderBusy?'بحمّل…':'شوف الأقدم')+'</button>';
+  if(!rows.length&&!S.chat.loading&&!S.chat.err) h+='<div class="mini" style="text-align:center;padding:22px">مفيش رسايل لسه. ابدأ إنت.</div>';
+  rows.forEach(function(m){
+    const mine=norm(m.email||'')===em;
+    h+='<div class="cmsg'+(mine?' mine':'')+'">'+
+        '<div class="cmeta">'+esc(m.name||emailToUser(norm(m.email||'')))+' · '+esc(fmtWhen(m.at))+'</div>'+
+        (m.text?'<div class="ctext">'+esc(m.text)+'</div>':'')+
+        (m.img?'<div class="cimg"><img src="'+imgSrc(m.img)+'" alt="" loading="lazy"></div>':'')+
+      '</div>';
+  });
+  return h;
+}
+function chatPaint(){
+  const el=document.getElementById('chatlist');
+  if(!el||S.route.name!=='chat'){ if(S.route.name==='chat') render(); return; }
+  const atBottom=(el.scrollHeight-el.scrollTop-el.clientHeight)<90;
+  el.innerHTML=chatListHtml();
+  if(atBottom) el.scrollTop=el.scrollHeight;
+}
+function viewChat(){
+  chatEnter();
+  let h='<div class="bar"><div class="top"><div><h1>المحادثة</h1><div class="sub">كلام وصور بين الأعضاء المعتمدين</div></div></div></div>';
+  h+='<div class="wrap chatwrap" id="chatlist">'+chatListHtml()+'</div>';
+  h+='<div class="ccomposer"><div class="ccwrap">'+
+      '<label class="btn ghost sm cattach" title="صورة">'+(S.chat.imgBusy?'…':'📷')+'<input type="file" accept="image/*" data-chatimg="1" style="display:none"></label>'+
+      '<textarea id="chattext" maxlength="1000" rows="1" placeholder="اكتب رسالة…">'+esc(S.chat.text)+'</textarea>'+
+      '<button class="btn sm" data-a="chatsend"'+(S.chat.imgBusy?' disabled':'')+'>ابعت</button>'+
+    '</div>'+
+    (S.chat.img?'<div class="cprev"><img src="'+imgSrc(S.chat.img)+'" alt=""><button class="cprevx" data-a="chatimgclear" title="شيل">×</button></div>':'')+
+    '<div class="ccount" id="chatcount">'+(S.chat.text.length?S.chat.text.length+'/1000':'')+'</div>'+
+  '</div>';
+  return h;
+}
+async function chatSend(){
+  const ta=document.getElementById('chattext');
+  const txt=String(ta?ta.value:(S.chat.text||'')).trim();
+  if(S.chat.imgBusy) return;
+  if(!txt&&!S.chat.img) return;
+  if(txt.length>1000) return toast('الرسالة أطول من ١٠٠٠ حرف');
+  try{
+    await setDoc(doc(collection(S.db,'chat')),{
+      uid:S.user.uid,
+      email:norm(S.user.email),
+      name:(S.me&&S.me.username)||emailToUser(norm(S.user.email)),
+      text:txt,
+      img:S.chat.img||null,
+      at:serverTimestamp()
+    });
+    S.chat.text=''; S.chat.img=null;
+    render();
+  }catch(e){ toast('مش قادر أبعت: '+((e&&e.code)||'حاول تاني'),6000); }
+}
+async function chatOlder(){
+  if(S.chat.olderBusy||!S.chat.docs.length) return;
+  const last=S.chat.docs[S.chat.docs.length-1];
+  S.chat.olderBusy=true; chatPaint();
+  try{
+    const snap=await getDocs(query(collection(S.db,'chat'),orderBy('at','desc'),startAfter(last),limit(CHAT_PAGE)));
+    S.chat.older=S.chat.older.concat(snap.docs.map(function(d){return Object.assign({id:d.id},d.data());}));
+    S.chat.docs=S.chat.docs.concat(snap.docs);
+  }catch(e){ toast('مش قادر أجيب الأقدم: '+((e&&e.code)||'')); }
+  S.chat.olderBusy=false; chatPaint();
+}
+async function chatPickImage(file){
+  if(S.chat.imgBusy) return;
+  S.chat.imgBusy=true; render();
+  try{
+    const data=await compressFile(file,{max:1200,q:0.72,target:300*1024},function(){});
+    const blob=await (await fetch(data)).blob();
+    const fd=new FormData();
+    fd.append('file',blob);
+    fd.append('upload_preset',CHAT_PRESET);
+    fd.append('folder','chat');
+    const r=await fetch('https://api.cloudinary.com/v1_1/'+CHAT_CLOUD+'/image/upload',{method:'POST',body:fd});
+    const j=await r.json();
+    if(!j||!j.secure_url) throw new Error((j&&j.error&&j.error.message)||'upload failed');
+    S.chat.img=j.secure_url;
+  }catch(e){ toast('الصورة مش اترفعت: '+((e&&e.message)||''),7000); }
+  S.chat.imgBusy=false; render();
+}
+document.addEventListener('input',function(ev){
+  const t=ev.target;
+  if(t&&t.id==='chattext'){
+    S.chat.text=t.value;
+    const c=document.getElementById('chatcount');
+    if(c) c.textContent=t.value.length?(t.value.length+'/1000'):'';
+  }
+});
+
 /* ---------- router ---------- */
 function parseHash(){
   const h=location.hash.replace(/^#/,'');
   const m=h.match(/^\/p\/(.+)$/);
   if(m) return {name:'product',id:m[1]};
   if(h==='/fields') return {name:'fields'};
+  if(h==='/chat') return {name:'chat'};
   if(h==='/settings') return {name:'settings'};
   if(h==='/account') return {name:'account'};
   if(h==='/catalogue') return {name:'catalogue'};
