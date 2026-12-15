@@ -2428,7 +2428,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='reject'){
     const e=norm(t.dataset.e);
     if(!e) return;
-    showConfirm('ترفض '+e+'؟','مش هيقدر يقدّم تاني ولا يشوف الكتالوج. لو غيرت رأيك بعدين، اكتب إيميله في خانة «سامحوا المرة دي» وهو يقدر يقدّم تاني.',async()=>{
+    showConfirm('ترفض '+e+'؟','مش هيقدر يقدّم تاني ولا يشوف الكتالوج. لو غيرت رأيك بعدين، اكتب إيميله في خانة «سامحوا المرة دي» وهيرجع عضو في الكتالوج بصلاحية مشاهدة.',async()=>{
       try{await updateDoc(doc(S.db,'members',e),{status:'rejected',rejectedAt:serverTimestamp()});toast('اترفض');render();}
       catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
     },'أيوه، ارفضه');
@@ -2440,11 +2440,11 @@ document.addEventListener('click',async ev=>{
     if(!validEmail(e)){S.pardonMsg='اكتب إيميل صح';S.pardonErr=true;render();return;}
     const hit=(S.members||[]).find(m=>norm(m.email||m.id)===e&&statusOf(m)==='rejected');
     if(!hit){S.pardonMsg='الإيميل ده مش في قائمة المرفوضين';S.pardonErr=true;render();return;}
-    showConfirm('تسامح '+e+'؟','هيتشال من قائمة المرفوضين، ويقدر يعمل طلب انضمام جديد بنفسه. الموافقة نفسها لسه بإيدك.',async()=>{
+    showConfirm('تسامح '+e+'؟','هيتشال من قائمة المرفوضين نهائي، ويرجع عضو في الكتالوج بصلاحية «مشاهدة فقط». تقدر تغيّر الصلاحية أو توقفه من قايمة الأعضاء في أي وقت.',async()=>{
       try{
-        await deleteDoc(doc(S.db,'members',e));
+        await updateDoc(doc(S.db,'members',e),{status:'approved',role:hit.role||'view',blocked:false,pardonedAt:serverTimestamp(),approvedAt:serverTimestamp()});
         if(el) el.value='';
-        S.pardonMsg='اتشال من قائمة المرفوضين: '+e;S.pardonErr=false;
+        S.pardonMsg='اتسامح عنه ودخل قايمة الأعضاء: '+e;S.pardonErr=false;
         toast('اتسامح عنه');render();
       }catch(err){S.pardonMsg='مش قادر: '+((err&&err.code)||'حاول تاني');S.pardonErr=true;render();}
     },'سامحه');
