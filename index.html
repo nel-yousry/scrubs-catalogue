@@ -729,8 +729,18 @@ async function checkAccess(){
     }catch(e){
       const c=(e&&e.code)||'';
       if(c==='permission-denied'||c==='unauthenticated'){
-        /* the server refused: an earlier rejection is still on record */
-        try{const again=await getDoc(doc(S.db,'members',em));S.me=again.exists()?again.data():null;}catch(e2){}
+        /* a fresh token sometimes still says "email not confirmed" right after
+           someone clicks the link in the email, so refresh it and try once more
+           before telling a new member anything */
+        try{
+          await S.user.getIdToken(true);
+          await setDoc(doc(S.db,'members',em),{email:em,username:uname,status:'pending',requestedAt:serverTimestamp()});
+          S.me={email:em,username:uname,status:'pending'};
+        }catch(e3){}
+        if(!S.me){
+          /* the server refused: an earlier rejection is still on record */
+          try{const again=await getDoc(doc(S.db,'members',em));S.me=again.exists()?again.data():null;}catch(e2){}
+        }
         if(!S.me){S.accessErr=c;S.authorized=false;unsubAll();render();return;}
       }else{
         S.offlineErr=true;S.accessErr=c;render();return;
