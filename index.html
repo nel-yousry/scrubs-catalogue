@@ -1853,7 +1853,7 @@ document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-a]');
   if(!t) return;
   const a=t.dataset.a;
-  const EDIT_ONLY=['new','edit','del','undo','addfield','delfield','movefield','newfield','import','move','crop','cropsave'];
+  const EDIT_ONLY=['new','edit','del','undo','save','retryimg','addfield','delfield','movefield','newfield','import','move','crop','cropsave'];
   const MANAGE_ONLY=['addmember','setrole','blockmember','unblockmember','rmmember'];
   if(EDIT_ONLY.indexOf(a)>=0&&!canEdit()) return toast('مش مسموح لك بالتعديل');
   if(MANAGE_ONLY.indexOf(a)>=0&&!canManage()) return toast('مش مسموح لك بإدارة الأعضاء');
