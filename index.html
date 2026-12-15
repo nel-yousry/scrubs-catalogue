@@ -2653,7 +2653,7 @@ document.addEventListener('click',async ev=>{
     render();
   }
   else if(a==='wave'){waveSwap();}
-  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.me=null;S.draft=null;S.editing=false;S.pending=false;S.rejected=false;S.blocked=false;S.needVerify=false;S.accessLost=false;S.offlineErr=false;S.guest=true;S.authorized=true;unsubAll();location.hash='#/';render();}
+  else if(a==='signout'){await signOut(S.auth);S.products=[];S.schema=null;S.members=[];S.invites=[];S.me=null;S.draft=null;S.editing=false;S.pending=false;S.rejected=false;S.blocked=false;S.needVerify=false;S.accessLost=false;S.offlineErr=false;S.guest=true;S.authorized=true;unsubAll();S.brandsLoaded=false;location.hash='#/';subscribeAll();render();}
 
   else if(a==='copyrules'||a==='copyrules2'){
     let txt='';
