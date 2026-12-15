@@ -29,6 +29,19 @@ a{color:#0f6d68}
 .sec-empty .big{font-size:26px;margin-bottom:6px}
 .bar .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gbtn{white-space:nowrap}
+/* ---------- CIB bank details ---------- */
+.bankcard{display:flex;flex-direction:column;gap:10px}
+.bankrow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bankrow:active{opacity:.85}
+.banklab{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.banklab .en{letter-spacing:.2px}
+.bankval{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bankval .v{font-size:15px;font-weight:600;direction:ltr;letter-spacing:.4px;word-break:break-all;flex:1;min-width:0;text-align:left}
+.bankval .v.small{font-size:12.5px;letter-spacing:.5px;line-height:1.6;word-break:normal;overflow-wrap:anywhere}
+.copybtn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.cibbadge{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--accent)}
+.cibbadge i{width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block}
+.publichint{font-size:11.5px;color:var(--muted);margin-top:8px;text-align:center;line-height:1.6}
 .hbar{display:flex;align-items:center;gap:11px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);padding:13px 15px;margin:9px 0;cursor:pointer;font-family:inherit;font-size:15px;color:var(--text);text-align:start;-webkit-appearance:none;appearance:none}
 .hbar .hb-ico{flex:0 0 auto;width:34px;height:34px;border-radius:11px;background:var(--surface2);display:grid;place-items:center;font-size:16px;line-height:1}
 .hbar .hb-t{flex:1;font-weight:700}
@@ -413,7 +426,7 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, guest:false, up:{}
+ brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{}
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -720,6 +733,12 @@ function subscribeAll(){
     S.colours=(d&&Array.isArray(d.items))?d.items:[];
     if(!S.editing) render();
   },err=>{console.warn(err);}));
+  S.unsub.push(onSnapshot(doc(S.db,'meta','bank'),sn=>{
+    const d=sn.data();
+    S.bankExists=sn.exists();
+    S.bank=(d&&typeof d==='object')?d:{};
+    if(!S.editing) render();
+  },err=>{console.warn(err);}));
   if(canManage()){
     const onErr=err=>{if(err&&err.code==='permission-denied'){S.accessLost=true;S.authorized=false;render();}};
     S.unsub.push(onSnapshot(collection(S.db,'members'),sn=>{
@@ -751,6 +770,7 @@ function render(){
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
   else if(S.route.name==='care') body=viewCare();
+  else if(S.route.name==='bank') body=viewBank();
   else if(S.route.name==='overhead') body=viewOverhead();
   else if(S.route.name==='steth') body=viewSteth();
   else body=viewList();
@@ -957,6 +977,33 @@ async function saveColours(items){
   return clean;
 }
 
+/* ---------- bank details: he types them himself, stored in meta/bank ---------- */
+/* shown only when nothing is stored yet; once he saves, his values win and empty fields stay hidden */
+const BANK_DEFAULT={name:'Medical Store',acct:'10006147462',iban:'EG060010001000000000106147462'};
+function bankData(){
+  const src=(S.bankExists&&S.bank)?S.bank:BANK_DEFAULT;
+  return {
+    name:String(src.name||'').trim(),
+    acct:String(src.acct||'').trim(),
+    iban:String(src.iban||'').replace(/\s+/g,'').toUpperCase()
+  };
+}
+function bankRows(){
+  const b=bankData();
+  return [
+    {ar:'الاسم', en:'Name', v:b.name, iban:false},
+    {ar:'رقم الحساب', en:'Account Number', v:b.acct, iban:false},
+    {ar:'الآيبان', en:'IBAN', v:b.iban, iban:true}
+  ].filter(function(r){ return !!r.v; });
+}
+function ibanGroups(v){
+  const s=String(v||'').replace(/\s+/g,'');
+  return s.replace(/(.{4})/g,'$1 ').trim();
+}
+function saveBank(v){
+  return setDoc(doc(S.db,'meta','bank'),{name:v.name||'',acct:v.acct||'',iban:v.iban||'',updatedAt:serverTimestamp()},{merge:true});
+}
+
 /* the very first run builds the list from the brands already written in products */
 let brandSeedTried=false;
 async function maybeSeedBrands(){
@@ -1101,6 +1148,7 @@ function viewList(){
     (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+
+    '<button class="btn ghost sm gbtn" data-a="go" data-r="bank">CIB</button>'+
     (canEdit()?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+
     (S.guest?'<button class="btn ghost sm gbtn" data-a="gologin">دخول</button>':'')+'</div>'+
     '<div class="search">'+
@@ -1610,6 +1658,16 @@ function viewSettings(){
       '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button></div>';
   }
 
+  if(canEdit()){
+    const b=bankData();
+    h+='<div class="sec">حساب CIB</div><div class="card pad">'+
+      '<div class="hint" style="margin-bottom:10px">البيانات دي بتظهر لكل اللي بيفتح الكتالوج في خانة «CIB». أي خانة تسيبها فاضية مش هتظهر، واللي تكتبه هنا هو اللي بيتنسخ لما حد يدوس عليه.</div>'+
+      '<div class="field"><label>Name · الاسم</label><input id="bankname" dir="auto" placeholder="Medical Store" value="'+esc(b.name)+'"></div>'+
+      '<div class="field"><label>Account Number · رقم الحساب</label><input id="bankacct" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="10006147462" value="'+esc(b.acct)+'"></div>'+
+      '<div class="field"><label>IBAN · الآيبان</label><input id="bankiban" dir="ltr" autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="EG.." value="'+esc(b.iban)+'"></div>'+
+      '<button class="btn wide" data-a="banksave">حفظ بيانات الحساب</button></div>';
+  }
+
   h+='<div class="sec">نسخة احتياطية</div><div class="card pad">'+
     '<div class="hint" style="margin-bottom:8px">نزّل ملف فيه كل الأصناف والخانات، أو استورد ملف (زي ملف المنتجات اللي جالك).</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
@@ -1714,6 +1772,29 @@ function viewOverhead(){
   return h;
 }
 const CARE_GUIDE="سياسة العناية والغسيل\n\nقبل أول استخدام: يُغسل قبل أول لبسة باستخدام الماء والخل للحفاظ على اللون لأطول فترة ممكنة.\n\nالغسيل: تُغسل على درجة حرارة منخفضة.\n\nالعكس أثناء الغسيل والنشر: يُغسل مقلوبًا على الوجه الداخلي، ويُنشر مقلوبًا أيضًا.\n\nنوع المسحوق: يفضل استخدام مسحوق غسيل جل.\n\nالغسيل منفردًا: يفضل غسله منفردًا، وعدم غسله مع أقمشة قطن أو بوليستر عالية الكثافة.\n\nباتّباع هذه الإرشادات، ستحافظ على جودة ولون السكراب لمدة أطول.";
+function viewBank(){
+  const rows=bankRows();
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>CIB</h1></div></div></div><div class="wrap">';
+  h+='<div class="sec">رقم حساب الشركة بالجنيه المصري</div>';
+  h+='<div class="card pad"><div class="bankcard">';
+  h+='<div class="cibbadge"><i></i> CIB — البنك التجاري الدولي</div>';
+  if(!rows.length){
+    h+='<div class="hint">مفيش بيانات حساب متسجلة لسه.'+(canEdit()?' تكتبها من الإعدادات.':'')+'</div>';
+  }else{
+    rows.forEach(function(r){
+      const copy=r.v.replace(/\s+/g,'');
+      h+='<div class="bankrow" data-a="bankcopy" data-v="'+esc(copy)+'">'+
+        '<div class="banklab"><span>'+esc(r.ar)+'</span><span class="en" dir="ltr">'+esc(r.en)+'</span></div>'+
+        '<div class="bankval"><span class="v'+(r.iban?' small':'')+'">'+esc(r.iban?ibanGroups(r.v):r.v)+'</span>'+
+        '<button class="copybtn" data-a="bankcopy" data-v="'+esc(copy)+'">نسخ</button></div></div>';
+    });
+    h+='<div class="publichint">دوس على الرقم أو الاسم يتنسخ · البيانات دي ظاهرة لأي حد يفتح الكتالوج</div>';
+  }
+  h+='</div></div>';
+  if(canEdit()) h+='<div style="height:10px"></div><button class="btn ghost wide" data-a="go" data-r="settings">عدّل البيانات من الإعدادات</button>';
+  h+='</div>';
+  return h;
+}
 function viewCare(){
   const blocks=CARE_GUIDE.split(/\n{2,}/);
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="list">→</button><div><h1>العناية والغسيل</h1></div></div></div><div class="wrap">';
@@ -2087,6 +2168,21 @@ document.addEventListener('click',async ev=>{
   }
   else if(a==='gologin'){S.guest=false;render();}
   else if(a==='guestmode'){S.guest=true;S.authErr='';S.authMode='in';if(!S.authorized||!S.products.length){subscribeAll();}render();}
+  else if(a==='bankcopy'){
+    const bv=t.dataset.v||'';
+    if(!bv) return;
+    copyText(bv);
+  }
+  else if(a==='banksave'){
+    const bn=document.getElementById('bankname'), ba=document.getElementById('bankacct'), bi=document.getElementById('bankiban');
+    const nv={name:(bn?bn.value:'').trim(), acct:(ba?ba.value:'').trim(), iban:(bi?bi.value:'').replace(/\s+/g,'').toUpperCase()};
+    try{
+      await saveBank(nv);
+      S.bank=nv; S.bankExists=true;
+      toast('اتحفظت بيانات الحساب');
+      render();
+    }catch(e){ toast('مش قادر أحفظ بيانات الحساب: '+(e.code||e.message||'مش معروف'),9000); }
+  }
   else if(a==='colourmore'){S.colourAll=!S.colourAll;render();}
   else if(a==='colourren'){
     const cv=t.dataset.v;
@@ -3339,6 +3435,7 @@ function parseHash(){
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
   if(h==='/care') return {name:'care'};
+  if(h==='/bank') return {name:'bank'};
   if(h==='/overhead') return {name:'overhead'};
   if(h==='/steth') return {name:'steth'};
   if(h==='/members') return {name:'members'};
