@@ -889,6 +889,8 @@ function render(){
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
+  /* بيانات البنك مش للزوار: لازم تسجيل دخول */
+  if(S.route.name==='bank'&&!S.user){app.innerHTML=viewLogin();return;}
   if(S.guest&&['settings','fields','members','guide','overhead','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
   /* customer link: catalogue and product pages only, nothing internal */
   if(S.cust&&['list','product','care'].indexOf(S.route.name)<0) S.route={name:'list',id:null};
@@ -1369,7 +1371,7 @@ function viewList(){
     (canEdit()&&!S.cust?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     (S.cust?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>')+
-    (S.cust?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="bank">CIB</button>')+
+    ((S.cust||!S.user)?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="bank">CIB</button>')+
     (canEdit()&&!S.cust?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+
     (S.guest&&!S.cust?'<button class="btn ghost sm gbtn" data-a="gologin">دخول</button>':'')+'</div>'+
     '<div class="search">'+
