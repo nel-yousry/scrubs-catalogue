@@ -413,7 +413,7 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, up:{}
+ brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, guest:false, up:{}
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -545,11 +545,11 @@ function rulesText(email){
 "    function canEdit() { return roleOf() == 'edit' || roleOf() == 'manage'; }\n"+
 "    function canManage() { return roleOf() == 'manage'; }\n"+
 "    match /products/{id} {\n"+
-"      allow read: if isMember();\n"+
+"      allow read: if true;   /* the catalogue is public */\n"+
 "      allow write: if canEdit();\n"+
 "      match /versions/{vid} { allow read, write: if canEdit(); }\n"+
 "    }\n"+
-"    match /meta/{id} { allow read: if isMember(); allow write: if canEdit(); }\n"+
+"    match /meta/{id} { allow read: if true; allow write: if canEdit(); }\n"+
 "    match /members/{id} {\n"+
 "      allow get: if request.auth != null && (request.auth.token.email == id || canManage());\n"+
 "      allow list: if canManage();\n"+
@@ -582,7 +582,13 @@ function boot(){
   S.auth=getAuth(S.app); S.db=getFirestore(S.app);
   onAuthStateChanged(S.auth, async u=>{
     S.user=u||null; S.booting=false;
-    if(!u){S.authorized=false;S.products=[];S.schema=null;unsubAll();render();return;}
+    if(!u){
+      /* the catalogue is public: no account needed to look at it */
+      S.guest=true;S.me=null;S.authorized=true;S.pending=false;S.rejected=false;S.blocked=false;S.accessLost=false;S.offlineErr=false;
+      if(['settings','fields','members','guide','overhead'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+      subscribeAll();render();return;
+    }
+    S.guest=false;
     await checkAccess();
   });
 }
@@ -731,11 +737,12 @@ function render(){
     /* invites are retired: an old link must never start or grant access */
     app.innerHTML=viewInviteRetired();return;
   }
-  if(!S.user){app.innerHTML=viewLogin();return;}
+  if(!S.user&&!S.guest){app.innerHTML=viewLogin();return;}
   if(S.pending){app.innerHTML=viewPending();return;}
   if(S.rejected){app.innerHTML=viewRejected();return;}
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
+  if(S.guest&&['settings','fields','members','guide','overhead'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
   let body='';
   if(S.route.name==='product') body=viewProduct();
   else if(S.route.name==='fields') body=canEdit()?viewFields():viewList();
@@ -757,7 +764,7 @@ function tabs(){
   return '<div class="tabs">'+
    '<button data-a="go" data-r="list" class="'+on('list')+'">'+I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')+'الكتالوج</button>'+
    (canEdit()?'<button data-a="go" data-r="fields" class="'+on('fields')+'">'+I('<path d="M4 6h16M4 12h16M4 18h10"/>')+'الخانات</button>':'')+
-   (canManage()?'<button data-a="go" data-r="members" class="'+on('members')+'">'+I('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')+'الأعضاء</button>'+'':'')+'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>'+
+   (canManage()?'<button data-a="go" data-r="members" class="'+on('members')+'">'+I('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')+'الأعضاء</button>'+'':'')+(S.guest?'':'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>')+
   '</div>';
 }
 
@@ -797,6 +804,7 @@ function viewLogin(){
    '</div>'+
    '<div style="height:6px"></div>'+
    '<button class="btn ghost wide" data-a="wave">إيه الكتالوج ده؟</button>'+
+   (S.guest?'<div style="height:8px"></div><button class="btn ghost wide" data-a="guestmode">رجوع للكتالوج من غير تسجيل</button>':'')+
    '</div>';
   const B='<div class="lgB">'+
    '<div class="logo">🩺</div>'+
@@ -1093,7 +1101,8 @@ function viewList(){
     (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+
-    (canEdit()?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+'</div>'+
+    (canEdit()?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+
+    (S.guest?'<button class="btn ghost sm gbtn" data-a="gologin">دخول</button>':'')+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -1960,7 +1969,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyrules3'){const pre=document.querySelector('#mask pre');if(pre)copyText(pre.textContent);}
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
-  else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
+  else if(a==='open'){if(S.guest) return;S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
@@ -2076,6 +2085,8 @@ document.addEventListener('click',async ev=>{
     try{ await saveBrands(brandsAll().concat(miss)); toast('اتضاف '+miss.length+' ماركة: '+miss.join('، '),7000); render(); }
     catch(e){ toast('مش قادر أضيف: '+(e.code||e.message||'مش معروف'),9000); }
   }
+  else if(a==='gologin'){S.guest=false;render();}
+  else if(a==='guestmode'){S.guest=true;S.authErr='';S.authMode='in';if(!S.authorized||!S.products.length){subscribeAll();}render();}
   else if(a==='colourmore'){S.colourAll=!S.colourAll;render();}
   else if(a==='colourren'){
     const cv=t.dataset.v;
