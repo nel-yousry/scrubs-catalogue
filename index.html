@@ -407,11 +407,14 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .scard .li:last-child{border-bottom:0}
 /* ---------- public chat ---------- */
 .chatwrap{padding-bottom:120px}
-.cmsg{max-width:88%;margin:0 0 8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:var(--sh)}
-.cmsg.mine{margin-inline-start:auto;background:rgba(47,120,90,.13);border-color:rgba(47,120,90,.35)}
-.cmeta{font-size:11px;color:var(--muted);margin-bottom:3px}
+.cmsg{width:fit-content;max-width:75%;margin:0 0 8px;padding:7px 11px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh)}
+.cmsg.mine{margin-inline-start:auto;background:rgba(47,120,90,.17);border-color:rgba(47,120,90,.4);border-end-end-radius:5px}
+.cmsg:not(.mine){margin-inline-end:auto;border-end-start-radius:5px}
+.cmeta{font-size:10.5px;color:var(--muted);margin-top:4px;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .ctext{font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
-.cimg img{display:block;max-width:100%;border-radius:10px;margin-top:6px}
+.cimg a{display:block}
+.cimg img{display:block;max-width:240px;width:100%;border-radius:10px;margin-top:5px}
+.cday{text-align:center;font-size:11px;color:var(--muted);margin:12px 0 9px}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
 .ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
 .ccwrap textarea{flex:1;min-height:38px;max-height:110px;resize:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-family:inherit;font-size:14px;background:var(--surface);color:var(--text)}
@@ -3708,6 +3711,16 @@ function stopChatSub(){
   try{ if(S.chat.unsub) S.chat.unsub(); }catch(e){}
   S.chat.unsub=null; S.chat.live=[]; S.chat.older=[]; S.chat.docs=[];
 }
+function fmtDay(d){
+  try{
+    const now=new Date(), t=new Date(d);
+    const k=x=>x.getFullYear()+'-'+x.getMonth()+'-'+x.getDate();
+    if(k(t)===k(now)) return 'اليوم';
+    const y=new Date(now.getTime()-86400000);
+    if(k(t)===k(y)) return 'أمس';
+    try{ return t.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'}); }catch(e){ return k(t); }
+  }catch(e){ return ''; }
+}
 function chatRows(){ return S.chat.older.concat(S.chat.live).slice().reverse(); }
 function chatListHtml(){
   const rows=chatRows();
@@ -3718,12 +3731,17 @@ function chatListHtml(){
   if(S.chat.live.length>=CHAT_PAGE||S.chat.older.length)
     h+='<button class="btn ghost sm" data-a="chatolder" style="margin:2px auto 10px;display:block">'+(S.chat.olderBusy?'بحمّل…':'شوف الأقدم')+'</button>';
   if(!rows.length&&!S.chat.loading&&!S.chat.err) h+='<div class="mini" style="text-align:center;padding:22px">مفيش رسايل لسه. ابدأ إنت.</div>';
+  let lastDay='';
   rows.forEach(function(m){
     const mine=norm(m.email||'')===em;
+    const when=m.at&&m.at.toDate?m.at.toDate():m.at;
+    const day=when?fmtDay(when):'';
+    if(day&&day!==lastDay){ h+='<div class="cday">'+esc(day)+'</div>'; lastDay=day; }
+    const who=mine?'إنت':(m.name||emailToUser(norm(m.email||'')));
     h+='<div class="cmsg'+(mine?' mine':'')+'">'+
-        '<div class="cmeta">'+esc(m.name||emailToUser(norm(m.email||'')))+' · '+esc(fmtWhen(m.at&&m.at.toDate?m.at.toDate():m.at))+'</div>'+
         (m.text?'<div class="ctext">'+esc(m.text)+'</div>':'')+
-        (m.img?'<div class="cimg"><img src="'+imgSrc(m.img)+'" alt="" loading="lazy"></div>':'')+
+        (m.img?'<div class="cimg"><a href="'+imgSrc(m.img)+'" target="_blank" rel="noopener"><img src="'+imgSrc(m.img)+'" alt="" loading="lazy"></a></div>':'')+
+        '<div class="cmeta"><span>'+esc(who)+'</span><span>·</span><span>'+esc(fmtWhen(when))+'</span></div>'+
       '</div>';
   });
   return h;
