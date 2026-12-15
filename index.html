@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f4f5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الكتالوج">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="robots" content="noindex,nofollow">
 <title>كتالوج السكرابس</title>
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX///////7//v/+///+//79///+/v79/v/9/v78/v79/f37/f38/Pz7+/vz+vrb6+q66OOJ3NSfzsq+vb1ZzcNOwLaSkpKFhYV3hIRExLlAv7QpyLsvwLUtu68hua0zrKE2l44cxbYYvrAbu64fuawYuqwfuKweuK0euKwYuKsbt6oWtagTtagOtKYRrqEbmY5xcHBkZWRdXV1aV1c0dW8YZl8eUk4RR0IZMC4GBQUEBAQDBAQGAgIBAQEAAQEAAACKLkUCAAAB0UlEQVR42q3T63KiMBQA4CiWRVQubewuASI3MYAQ2xJAq+b932oTnLWuxX89zDDk8OUkMzkB4IdCVYByOxaD8W1mLF/a3XjcO5F+RjCoIbJHV6HpNoJ1AJElfs/Ajq6zlkaF+a+GBqwqom0W0VcwBwvw0bghbdwI6tPL+trC2YZiitvuxO8FeD+s4pAxWlnjXkyBXWLGwjjgvy+AN17EWtaupprYlTIxPNq0dO11V3AMqFymtcTsvkDddTSsj1fAu6AJQ9Z6hqr8UkwcV4xVqDtfweFUs5YWeWmDqQZgieM4d2u+v4L9uQtYFcYZNifAKpIkT6LV/vwFDp+8cdc5wSUEs+UWkzR3G3463Cxx3gdRSsimMK0SE5JGwfHMbwD/5H/cghC8hcttStLCeRepW3Dgr7acuskREa6ydn3yPzDzs4Skme9luEBgAIDnMolJkiO8KSzw9h0ohth/mhLslHA+WGFkbbM8ywrPN9VBsBjZyBEh2mQxDFTTx3meIGPyAMhzhLAUZ/oAKJrhLx1HNNYDIPrTKmWBe3Dai0cCoGkOlE0jQJ+8gA8u4wKAaSpPErz1SQlUYL7IMMXX10UbSl7iSfl+L/W5ruvzO6oOJQfjL+3PYZNIsruIAAAAAElFTkSuQmCC">
@@ -448,7 +453,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <script type="module">
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter, enableIndexedDbPersistence } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
@@ -665,6 +670,8 @@ function loadCfg(){
 function boot(){
   S.app=initializeApp({apiKey:S.cfg.apiKey,authDomain:S.cfg.authDomain,projectId:S.cfg.projectId,storageBucket:S.cfg.storageBucket||'',messagingSenderId:S.cfg.messagingSenderId||'',appId:S.cfg.appId});
   S.auth=getAuth(S.app); S.db=getFirestore(S.app);
+  /* بيانات آخر مرة محفوظة على الجهاز، عشان الكتالوج يفتح من غير نت */
+  try{ enableIndexedDbPersistence(S.db).catch(function(){}); }catch(e){}
   onAuthStateChanged(S.auth, async u=>{
     S.user=u||null; S.booting=false;
     if(!u){
@@ -4108,6 +4115,11 @@ if(loadCfg()){
   maybeBoot();
 }
 try{ if(new URLSearchParams(location.search).get('c')==='1') S.cust=true; }catch(e){}
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){});
+  });
+}
 S.route=parseHash();
 render();
 </script>
