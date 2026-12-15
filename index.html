@@ -3830,7 +3830,7 @@ async function productPoster(p){
   return new Promise(function(res,rej){ cv.toBlob(function(b){ b?res(b):rej(new Error('canvas')); },'image/png',0.95); });
 }
 function shareText(p){
-  const name=val(p,'nameAr')||val(p,'nameEn')||'صنف';
+  const name=(val(p,'nameAr')||val(p,'nameEn')||'صنف').replace(/[،,\s]+$/,'');
   const pr=priceNum(p);
   const link=location.origin+location.pathname+'#/p/'+p.id;
   return name+(pr.raw?('، '+pr.raw+' جنيه'):'')+'\n'+link;
