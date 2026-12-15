@@ -435,6 +435,10 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .stin{flex:1 1 90px;min-width:90px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;direction:ltr;text-align:center}
 .strow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .strow:last-child{border-bottom:0}
+.sztab{width:100%;border-collapse:collapse;font-size:13.5px}
+.sztab th,.sztab td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:right}
+.sztab th{font-weight:700;color:var(--muted);font-size:12px}
+.sztab tr:last-child td{border-bottom:0}
 .strow .stn{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shact a.btn{text-decoration:none}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
@@ -492,7 +496,7 @@ const S={
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
- chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'', audit:[], auditFor:'',
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'', audit:[], auditFor:'', sizes:{}, sizeBrand:'', sheet:null,
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -867,6 +871,11 @@ function subscribeAll(){
     S.bank=(d&&typeof d==='object')?d:{};
     if(!S.editing) render();
   },err=>{console.warn(err);}));
+  S.unsub.push(onSnapshot(doc(S.db,'meta','sizes'),sn=>{
+    const d=sn.data();
+    S.sizes=(d&&d.brands&&typeof d.brands==='object')?d.brands:{};
+    if(!S.editing) render();
+  },err=>{console.warn(err);}));
   S.unsub.push(onSnapshot(doc(S.db,'meta','store'),sn=>{
     const d=sn.data();
     S.storeExists=sn.exists();
@@ -915,6 +924,7 @@ function render(){
   else if(S.route.name==='theme') body=viewSetTheme();
   else if(S.route.name==='stock') body=canEdit()?viewStock():viewList();
   else if(S.route.name==='trash') body=canEdit()?viewTrash():viewList();
+  else if(S.route.name==='sizes') body=canEdit()?viewSizes():viewList();
   else if(S.route.name==='help') body=viewSetHelp();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
@@ -924,7 +934,7 @@ function render(){
   else if(S.route.name==='crocs') body=viewCrocs();
   else if(S.route.name==='steth') body=viewSteth();
   else body=viewList();
-  app.innerHTML=body+tabs()+shareSheet();
+  app.innerHTML=body+tabs()+shareSheet()+sizeSheet();
 }
 
 function tabs(){
@@ -1303,6 +1313,45 @@ async function setStock(id,v,note){
     await loadStockLog(id);
     render();
   }catch(e){ console.warn(e); toast('مش قادر أحفظ المخزون'); }
+}
+function sizeRows(brand){
+  const b=String(brand||'');
+  const g=S.sizes&&S.sizes[b];
+  return (g&&Array.isArray(g.rows))?g.rows:[];
+}
+function sizeText(brand){
+  return sizeRows(brand).map(function(r){return r.size+' | '+r.m;}).join('\n');
+}
+async function saveSizeGuide(brand,txt){
+  const rows=String(txt||'').split('\n').map(function(l){return l.trim();}).filter(Boolean).map(function(l){
+    const i=l.indexOf('|');
+    return i<0? {size:l,m:''} : {size:l.slice(0,i).trim(), m:l.slice(i+1).trim()};
+  });
+  const next=Object.assign({},S.sizes);
+  if(rows.length) next[brand]={rows:rows}; else delete next[brand];
+  try{
+    await setDoc(doc(S.db,'meta','sizes'),{brands:next,updatedAt:serverTimestamp()},{merge:true});
+    S.sizes=next; toast('دليل المقاسات اتحفظ'); render();
+  }catch(e){ console.warn(e); toast('مش قادر أحفظ الدليل'); }
+}
+function openSizes(brand){
+  S.sheet={type:'sizes',brand:brand||''};
+  render();
+}
+function closeSheet(){ S.sheet=null; render(); }
+function sizeSheet(){
+  const sh=S.sheet;
+  if(!sh||sh.type!=='sizes') return '';
+  const rows=sizeRows(sh.brand);
+  return '<div class="shback" data-a="sheetclose"></div>'+
+    '<div class="shsheet">'+
+      '<div class="shhead">دليل المقاسات · '+esc(sh.brand||'')+'</div>'+
+      (rows.length
+        ? '<div class="card pad"><table class="sztab"><thead><tr><th>المقاس</th><th>المقاسات (سم)</th></tr></thead><tbody>'+
+            rows.map(function(r){return '<tr><td>'+esc(r.size)+'</td><td>'+esc(r.m)+'</td></tr>';}).join('')+'</tbody></table></div>'
+        : '<div class="mini" style="text-align:center;padding:10px">مفيش دليل مقاسات للماركة دي لسه.</div>')+
+      '<div style="height:10px"></div><button class="btn ghost wide" data-a="sheetclose">إغلاق</button>'+
+    '</div>';
 }
 function customerLink(){
   return location.origin+location.pathname+'?c=1';
@@ -1906,6 +1955,9 @@ function viewProduct(){
           : '<div class="mini">مفيش تعديلات مسجلة لسه.</div>')+
       '</div>';
     }
+    if(val(p,'brand')&&sizeRows(val(p,'brand')).length){
+      h+='<div style="margin-top:12px"><button class="btn ghost wide" data-a="sizesopen">دليل المقاسات</button></div>';
+    }
     if(S.cust&&storeWa()) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
     h+='<div style="margin-top:'+(S.cust?'8px':'14px')+'"><button class="btn'+(S.cust?' ghost':'')+' wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
     if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
@@ -1988,6 +2040,20 @@ function setPage(title,sub,body){
 }
 
 /* ---------- settings: one row per page ---------- */
+function viewSizes(){
+  const brands=[...new Set(S.products.filter(function(p){return !p.deleted;}).map(function(p){return val(p,'brand');}).filter(Boolean))];
+  const cur=S.sizeBrand||brands[0]||'';
+  S.sizeBrand=cur;
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div style="flex:1"><h1>دليل المقاسات</h1><div class="sub">مقاسات لكل ماركة</div></div></div></div><div class="wrap">';
+  h+='<div class="chips">'+brands.map(function(b){return '<button class="chip '+(b===cur?'on':'')+'" data-a="sizebrand" data-v="'+esc(b)+'">'+esc(b)+'</button>';}).join('')+'</div>';
+  h+='<div class="card pad"><div class="pv-lab">'+esc(cur||'مفيش ماركات')+'</div>'+
+     '<div class="hint">كل مقاس في سطر، وبين المقاس والمقاسات علامة |. مثال: M | صدر 94-98 · طول 68</div>'+
+     '<textarea id="sizeguide" style="width:100%;min-height:170px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:12px;padding:10px;font:inherit;font-size:13.5px;margin-top:8px" placeholder="S | صدر 88-92 · طول 66&#10;M | صدر 94-98 · طول 68">'+esc(sizeText(cur))+'</textarea>'+
+     '<div style="height:10px"></div><button class="btn wide" data-a="sizesave">حفظ الدليل</button></div>';
+  h+='<div class="hint" style="margin-top:12px;text-align:center">الدليل بيظهر للزبون في صفحة أي صنف من الماركة دي.</div></div>';
+  return h;
+}
+
 function viewTrash(){
   const gone=S.products.filter(p=>p.deleted);
   const row=p=>'<div class="strow"><div class="stn">'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+
@@ -2056,6 +2122,7 @@ function viewSettings(){
     h+=sLink(ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف','data');
     h+=sLink(ICO_TAG,'المخزون','اللي خلص · اللي محتاج إدخال كمية','stock');
     h+=sLink(ICO_BOOK,'سلة المحذوفات','أصناف متمسوحة تقدر ترجّعها','trash');
+    h+=sLink(ICO_FIELDS,'دليل المقاسات','مقاسات كل ماركة اللي بتظهر للزبون','sizes');
   }
   if(canEdit()&&!S.cust){
     h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
@@ -2605,6 +2672,10 @@ document.addEventListener('click',async ev=>{
   else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
   else if(a==='costsave'){const el=document.getElementById('costin');saveCost(S.route.id,(el&&el.value)||0);}
   else if(a==='restore'){restoreProduct(t.dataset.id);}
+  else if(a==='sheetclose'){closeSheet();}
+  else if(a==='sizesopen'){openSizes(val(currentProduct()||{},'brand'));}
+  else if(a==='sizebrand'){S.sizeBrand=t.dataset.v||'';render();}
+  else if(a==='sizesave'){const el=document.getElementById('sizeguide');saveSizeGuide(S.sizeBrand||val(currentProduct()||{},'brand'),(el&&el.value)||'');}
   else if(a==='purge'){const id=t.dataset.id;showConfirm('مسح خالص','الصنف هيتشال من قاعدة البيانات نهائي ومش هيرجع.',()=>purgeProduct(id),'امسح خالص');}
   else if(a==='copycustlink'){copyText(customerLink());}
   else if(a==='savewa'){saveWa();}
@@ -4296,6 +4367,7 @@ function parseHash(){
   if(h==='/theme') return {name:'theme'};
   if(h==='/stock') return {name:'stock'};
   if(h==='/trash') return {name:'trash'};
+  if(h==='/sizes') return {name:'sizes'};
   if(h==='/help') return {name:'help'};
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
