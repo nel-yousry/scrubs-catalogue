@@ -858,12 +858,11 @@ function render(){
 
 function tabs(){
   const r=S.route.name;
-  const on=n=>r===n||(n==='list'&&r==='product')||(n==='settings'&&['account','catalogue','data','theme','help'].indexOf(r)>=0)?'on':'';
+  const on=n=>r===n||(n==='list'&&r==='product')||(n==='settings'&&['account','catalogue','data','theme','help','fields','members'].indexOf(r)>=0)?'on':'';
   const I=(d)=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
   return '<div class="tabs">'+
    '<button data-a="go" data-r="list" class="'+on('list')+'">'+I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')+'الكتالوج</button>'+
-   (canEdit()?'<button data-a="go" data-r="fields" class="'+on('fields')+'">'+I('<path d="M4 6h16M4 12h16M4 18h10"/>')+'الخانات</button>':'')+
-   (canManage()?'<button data-a="go" data-r="members" class="'+on('members')+'">'+I('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>')+'الأعضاء</button>'+'':'')+(S.guest?'':'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>')+
+(S.guest?'':'<button data-a="go" data-r="settings" class="'+on('settings')+'">'+I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h0a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')+'الإعدادات</button>')+
   '</div>';
 }
 
@@ -1626,7 +1625,7 @@ function viewProduct(){
 
 /* ---------- fields manager ---------- */
 function viewFields(){
-  let h='<div class="bar"><div class="top"><div><h1>الخانات</h1><div class="sub">أي خانة تزودها هنا بتظهر في كل الأصناف</div></div>'+
+  let h='<div class="bar"><div class="top">'+backBtn()+'<div><h1>الخانات</h1><div class="sub">أي خانة تزودها هنا بتظهر في كل الأصناف</div></div>'+
     '<button class="btn sm" data-a="addfield">+ خانة</button></div></div>';
   h+='<div class="wrap">';
   h+='<div class="card pad">'+
@@ -1683,6 +1682,7 @@ const ICO_USER='<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-3.6 3.4-6 7.5
 const ICO_USERS='<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.5"/><path d="M22 21v-2a3.8 3.8 0 0 0-3-3.6"/><path d="M16 3.6a3.5 3.5 0 0 1 0 6.8"/>';
 const ICO_TAG='<path d="M3 4h8l9.5 9.5-8 8L3 12z"/><circle cx="7.5" cy="7.5" r="1.4"/>';
 const ICO_CARD='<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/>';
+const ICO_FIELDS='<path d="M4 6h16M4 12h16M4 18h10"/>';
 const ICO_MOON='<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>';
 const ICO_BOOK='<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>';
 const ICO_KEY='<circle cx="8" cy="8" r="4"/><path d="M11 11l9 9"/><path d="M17.5 17.5l2-2"/>';
@@ -1714,6 +1714,7 @@ function viewSettings(){
     h+=sLink(ICO_TAG,'الكتالوج','الماركات · أسماء الألوان · تعديل سعر بالجملة','catalogue');
   }
   if(canEdit()){
+    h+=sLink(ICO_FIELDS,'الخانات','أي خانة تزودها هنا بتظهر في كل الأصناف','fields');
     h+=sLink(ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف','data');
   }
   h+=sLink(ICO_MOON,'المظهر',themeName,'theme');
