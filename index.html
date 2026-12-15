@@ -1397,7 +1397,7 @@ function fieldInput(f,v){
 function viewProduct(){
   const p=currentProduct();
   if(!p) return '<div class="wrap"><div class="empty"><div class="big">🤷</div>الصنف ده مش موجود (ممكن يكون اتمسح من جهاز تاني).<div style="height:12px"></div><button class="btn" data-a="go" data-r="list">رجوع للكتالوج</button></div></div>';
-  if(!S.editing&&S.versionsFor!==p.id){ loadVersions(p.id).then(()=>render()); }
+  if(!S.editing&&canEdit()&&S.versionsFor!==p.id){ loadVersions(p.id).then(()=>render()); }
   if(!S.draft||S.draft.id!==p.id){
     S.draft={id:p.id,v:{...(p.v||{})},big:{...(p.big||{})},small:{...(p.small||{})},order:p.order||0};
     S.dirty={};
@@ -1473,7 +1473,7 @@ function viewProduct(){
         '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
-    h+='<div style="margin-top:14px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
+    if(canEdit()) h+='<div style="margin-top:14px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
   h+='</div>';
   return h;
@@ -1853,7 +1853,7 @@ document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-a]');
   if(!t) return;
   const a=t.dataset.a;
-  const EDIT_ONLY=['new','edit','del','addfield','delfield','movefield','newfield','import','move','crop','cropsave'];
+  const EDIT_ONLY=['new','edit','del','undo','addfield','delfield','movefield','newfield','import','move','crop','cropsave'];
   const MANAGE_ONLY=['addmember','setrole','blockmember','unblockmember','rmmember'];
   if(EDIT_ONLY.indexOf(a)>=0&&!canEdit()) return toast('مش مسموح لك بالتعديل');
   if(MANAGE_ONLY.indexOf(a)>=0&&!canManage()) return toast('مش مسموح لك بإدارة الأعضاء');
@@ -1969,7 +1969,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyrules3'){const pre=document.querySelector('#mask pre');if(pre)copyText(pre.textContent);}
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
-  else if(a==='open'){if(S.guest) return;S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
+  else if(a==='open'){S.editing=false;S.draft=null;location.hash='#/p/'+t.dataset.id;}
   else if(a==='back'){if(S.editing){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';}location.hash='#/';render();}
   else if(a==='edit'){S.editing=true;S.versionSaved=false;S.draft=null;S.hist=[];S.histI=-1;S.sessionSnap=null;S.sessionVersionId=null;S.imgFail=null;render();}
   else if(a==='save'){await flushSave();S.editing=false;S.draft=null;S.versionsFor='';toast('اتحفظ');render();}
