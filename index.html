@@ -1839,10 +1839,11 @@ function viewMembers(){
     h+='<div class="mrow"><div class="mhead"><span class="muser">'+esc(displayUser({...m,email:mid}))+'</span>'+memberStateBadge('',false,'pending')+'</div>'+
       '<div class="mini" dir="ltr" style="margin:2px 0 0">'+esc(mid)+'</div>'+
       '<div class="mini" style="margin:4px 0 8px">طلب في: '+esc(m.requestedAt?fmtDate(m.requestedAt):'—')+'</div>'+
-      '<div class="mact"><button class="btn sm" data-a="approve" data-e="'+esc(mid)+'">اقبل</button>'+
+      '<div class="mact"><select data-approve-role-for="'+esc(mid)+'">'+['view','edit','manage'].map(r=>'<option value="'+r+'"'+(r==='view'?' selected':'')+'>'+roleLabel(r)+'</option>').join('')+'</select>'+
+      '<button class="btn sm" data-a="approve" data-e="'+esc(mid)+'">اقبل</button>'+
       '<button class="btn ghost sm" data-a="reject" data-e="'+esc(mid)+'">ارفض</button></div></div>';
   });
-  h+='<div class="hint" style="margin-top:8px">مش بيظهر هنا غير الإيميل اللي صاحبه دوس على لينك التأكيد.</div></div>';
+  h+='<div class="hint" style="margin-top:8px">مش بيظهر هنا غير الإيميل اللي صاحبه دوس على لينك التأكيد. اختار الصلاحية اللي عايزها الأول، وبعدين «اقبل».</div></div>';
 
   h+='<div class="sec">سامحوا المرة دي</div><div class="card pad">'+
     '<div class="hint" style="margin-bottom:8px">لو رفضت إيميل وبعدين غيرت رأيك، اكتبه هنا بالظبط. هيتشال من قائمة المرفوضين نهائي، ويدخل قايمة الأعضاء بصلاحية «مشاهدة فقط» — وتقدر تغيّرها أو توقفه من هناك في أي وقت.</div>'+
@@ -2417,11 +2418,16 @@ document.addEventListener('click',async ev=>{
   else if(a==='approve'){
     const e=norm(t.dataset.e);
     if(!e) return;
-    try{
-      const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
-      await updateDoc(doc(S.db,'members',e),{status:'approved',role:cur.role||'view',blocked:false,approvedAt:serverTimestamp()});
-      toast('اتقبل — يقدر يدخل دلوقتي');render();
-    }catch(err){toast('مش قادر: '+(err.code||err.message));}
+    const sel=document.querySelector('[data-approve-role-for="'+e+'"]');
+    const role=(sel&&['view','edit','manage'].indexOf(sel.value)>=0)?sel.value:'view';
+    const cur=(S.members||[]).find(m=>norm(m.email||m.id)===e)||{};
+    const who=displayUser({...cur,email:e});
+    showConfirm('هتقبله بصلاحية '+roleLabel(role)+'؟',who+' — '+e+' — الصلاحية: '+roleLabel(role)+'. تقدر تغيّرها في أي وقت من قايمة الأعضاء.',async()=>{
+      try{
+        await updateDoc(doc(S.db,'members',e),{status:'approved',role:role,blocked:false,approvedAt:serverTimestamp()});
+        toast('اتقبل بصلاحية '+roleLabel(role));render();
+      }catch(err){toast('مش قادر: '+((err&&err.code)||'حاول تاني'));}
+    },'أيوه، اقبله');
   }
   else if(a==='reject'){
     const e=norm(t.dataset.e);
