@@ -423,6 +423,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .shimg img{display:block;width:100%}
 .shact{max-width:420px;margin:0 auto}
 .shhint{font-size:12.5px;color:var(--muted);text-align:center;margin:8px 0;line-height:1.6}
+.clink{margin-top:8px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--text);direction:ltr;word-break:break-all;text-align:center}
 .shact a.btn{text-decoration:none}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
 .ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
@@ -1851,7 +1852,7 @@ function viewSettings(){
   if(canEdit()&&!S.cust){
     h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
       '<div class="mini">ابعت اللينك ده للزبون. بيفتح الكتالوج من غير تسجيل، ومن غير أي حاجة داخلية.</div>'+
-      '<div class="cpk" style="margin-top:8px"><div class="cpke">'+esc(customerLink())+'</div></div>'+
+      '<div class="clink">'+esc(customerLink())+'</div>'+
       '<button class="btn ghost wide" data-a="copycustlink">انسخ لينك الزباين</button>'+
       '<div class="field" style="margin-top:12px"><label>رقم واتساب الطلبات</label><input id="waphone" dir="ltr" inputmode="tel" autocomplete="off" placeholder="201012345678" value="'+esc(storeWa())+'"></div>'+
       '<button class="btn wide" data-a="savewa">حفظ رقم الواتساب</button>'+
