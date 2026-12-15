@@ -1701,7 +1701,8 @@ function viewProduct(){
         '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
-    if(canEdit()) h+='<div style="margin-top:14px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
+    h+='<div style="margin-top:14px"><button class="btn wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
+    if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
   h+='</div>';
   return h;
@@ -2333,6 +2334,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyrules3'){const pre=document.querySelector('#mask pre');if(pre)copyText(pre.textContent);}
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
+  else if(a==='shareprod'){shareProduct(currentProduct());}
   else if(a==='chatsend'){chatSend();}
   else if(a==='chatolder'){chatOlder();}
   else if(a==='chatimgclear'){S.chat.img=null;render();}
@@ -3742,6 +3744,108 @@ async function importJson(file){
 }
 
 /* ---------- public chat ---------- */
+/* ---------- share a product as an image ---------- */
+function loadImgCors(src){
+  return new Promise(function(res,rej){
+    const im=new Image();
+    im.crossOrigin='anonymous';
+    im.onload=function(){res(im);};
+    im.onerror=function(){rej(new Error('image'));};
+    im.src=src;
+  });
+}
+function wrapLines(ctx,text,maxW,maxLines){
+  const words=String(text||'').split(/\s+/), lines=[];
+  let cur='';
+  for(let i=0;i<words.length;i++){
+    const t=cur?cur+' '+words[i]:words[i];
+    if(ctx.measureText(t).width<=maxW||!cur) cur=t;
+    else{ lines.push(cur); cur=words[i]; if(lines.length===maxLines-1) break; }
+  }
+  if(cur&&lines.length<maxLines) lines.push(cur);
+  return lines;
+}
+async function productPoster(p){
+  const W=1080,H=1350;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
+  ctx.direction='rtl';
+  const src=imgSrc((p.big&&p.big.u)||(p.small&&p.small.u)||'');
+  if(src){
+    try{
+      const im=await loadImgCors(src);
+      const boxW=W-120, boxH=760, boxX=60, boxY=60;
+      const sc=Math.min(boxW/im.width, boxH/im.height);
+      const dw=im.width*sc, dh=im.height*sc;
+      ctx.save();
+      const r=28, x=boxX+(boxW-dw)/2, y=boxY+(boxH-dh)/2;
+      ctx.beginPath();
+      ctx.moveTo(x+r,y); ctx.lineTo(x+dw-r,y); ctx.quadraticCurveTo(x+dw,y,x+dw,y+r);
+      ctx.lineTo(x+dw,y+dh-r); ctx.quadraticCurveTo(x+dw,y+dh,x+dw-r,y+dh);
+      ctx.lineTo(x+r,y+dh); ctx.quadraticCurveTo(x,y+dh,x,y+dh-r);
+      ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+      ctx.closePath(); ctx.clip();
+      ctx.drawImage(im,x,y,dw,dh);
+      ctx.restore();
+    }catch(e){}
+  }
+  const name=val(p,'nameAr')||val(p,'nameEn')||'صنف';
+  ctx.fillStyle='#111111';
+  ctx.font='700 46px system-ui, -apple-system, "Segoe UI", Arial';
+  ctx.textAlign='right';
+  const lines=wrapLines(ctx,name,W-120,2);
+  let ty=890;
+  lines.forEach(function(l){ ctx.fillText(l,W-60,ty); ty+=60; });
+  const pr=priceNum(p);
+  const meta=[val(p,'brand'),val(p,'sizes')].filter(Boolean).join(' · ');
+  if(meta){
+    ctx.fillStyle='#6b6b6b';
+    ctx.font='400 30px system-ui, -apple-system, "Segoe UI", Arial';
+    const ml=wrapLines(ctx,meta,W-120,1);
+    if(ml.length) ctx.fillText(ml[0],W-60,ty+10);
+    ty+=52;
+  }
+  if(pr.raw){
+    ctx.fillStyle='#111111';
+    ctx.font='700 62px system-ui, -apple-system, "Segoe UI", Arial';
+    ctx.fillText(pr.raw+' جنيه',W-60,ty+80);
+  }
+  ctx.fillStyle='#8a8a8a';
+  ctx.font='400 26px system-ui, -apple-system, "Segoe UI", Arial';
+  ctx.textAlign='center';
+  ctx.fillText('Medical Store · كتالوج السكرابس',W/2,H-70);
+  ctx.fillText(location.origin+location.pathname,W/2,H-34);
+  return new Promise(function(res,rej){ cv.toBlob(function(b){ b?res(b):rej(new Error('canvas')); },'image/png',0.95); });
+}
+async function shareProduct(p){
+  if(!p) return;
+  const name=val(p,'nameAr')||val(p,'nameEn')||'صنف';
+  const pr=priceNum(p);
+  const link=location.origin+location.pathname+'#/p/'+p.id;
+  const text=name+(pr.raw?(' — '+pr.raw+' جنيه'):'')+'\n'+link;
+  toast('بجهّز الصورة…');
+  let blob=null;
+  try{ blob=await productPoster(p); }catch(e){}
+  if(blob){
+    const file=new File([blob],'product.png',{type:'image/png'});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],text:text});
+        return;
+      }
+    }catch(e){ if(e&&e.name==='AbortError') return; }
+    try{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='product-'+String(p.id||'image')+'.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
+    }catch(e){}
+  }
+  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
+}
+
 const CHAT_CLOUD='mkpryapv';
 const CHAT_PRESET='scrubs_unsigned';
 const CHAT_PAGE=20;
