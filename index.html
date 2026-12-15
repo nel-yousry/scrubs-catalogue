@@ -478,7 +478,7 @@ const S={
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
- brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{},
+ brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
  chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null
 };
 const THEME_KEY='scrubs-theme';
@@ -852,6 +852,12 @@ function subscribeAll(){
     S.bank=(d&&typeof d==='object')?d:{};
     if(!S.editing) render();
   },err=>{console.warn(err);}));
+  S.unsub.push(onSnapshot(doc(S.db,'meta','store'),sn=>{
+    const d=sn.data();
+    S.storeExists=sn.exists();
+    S.store=(d&&typeof d==='object')?d:{};
+    if(!S.editing) render();
+  },err=>{console.warn(err);}));
   if(canManage()){
     const onErr=err=>{if(err&&err.code==='permission-denied'){S.accessLost=true;S.authorized=false;render();}};
     S.unsub.push(onSnapshot(collection(S.db,'members'),sn=>{
@@ -876,6 +882,8 @@ function render(){
   if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
   if(S.guest&&['settings','fields','members','guide','overhead','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+  /* customer link: catalogue and product pages only, nothing internal */
+  if(S.cust&&['list','product','care'].indexOf(S.route.name)<0) S.route={name:'list',id:null};
   if(S.route.name!=='chat'&&S.chat.unsub) stopChatSub();
   let body='';
   if(S.route.name==='product') body=viewProduct();
@@ -900,6 +908,7 @@ function render(){
 }
 
 function tabs(){
+  if(S.cust) return '';
   const r=S.route.name;
   const on=n=>r===n||(n==='list'&&r==='product')||(n==='settings'&&['account','catalogue','data','theme','help','fields','members'].indexOf(r)>=0)?'on':'';
   const I=(d)=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
@@ -1176,6 +1185,34 @@ function ibanGroups(v){
   const s=String(v||'').replace(/\s+/g,'');
   return s.replace(/(.{4})/g,'$1 ').trim();
 }
+/* ---------- customer link + order button: settings live in meta/store ---------- */
+function storeWa(){
+  const raw=String((S.storeExists&&S.store&&S.store.waPhone)||'').replace(/[^0-9]/g,'');
+  return raw;
+}
+function customerLink(){
+  return location.origin+location.pathname+'?c=1';
+}
+function orderText(p){
+  const name=(val(p,'nameAr')||val(p,'nameEn')||'صنف').replace(/[،,\s]+$/,'');
+  const pr=priceNum(p);
+  const link=location.origin+location.pathname+'#/p/'+p.id;
+  return 'عايز أطلب: '+name+(pr.raw?(' · '+pr.raw+' جنيه'):'')+'\n'+link;
+}
+function orderWhatsApp(p){
+  if(!p) return;
+  const wa=storeWa();
+  if(!wa){ toast('الطلب على واتساب لسه مش متظبط'); return; }
+  window.open('https://wa.me/'+wa+'?text='+encodeURIComponent(orderText(p)),'_blank');
+}
+function saveWa(){
+  const el=document.getElementById('waphone');
+  const raw=String((el&&el.value)||'').replace(/[^0-9]/g,'');
+  if(raw && raw.length<10){ toast('الرقم قصير، اكتبه بالكود الدولي'); return; }
+  setDoc(doc(S.db,'meta','store'),{waPhone:raw,updatedAt:serverTimestamp()},{merge:true})
+    .then(function(){ toast(raw?'اتحفظ رقم الواتساب':'اتمسح رقم الواتساب'); })
+    .catch(function(e){ console.warn(e); toast('مش قادر أحفظ الرقم'); });
+}
 function saveBank(v){
   return setDoc(doc(S.db,'meta','bank'),{name:v.name||'',acct:v.acct||'',iban:v.iban||'',updatedAt:serverTimestamp()},{merge:true});
 }
@@ -1321,12 +1358,12 @@ function viewList(){
   const brands=[...new Set(S.products.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+S.products.length+' صنف · '+brands.length+' ماركة</div></div>'+
-    (canEdit()?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
+    (canEdit()&&!S.cust?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
-    '<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>'+
-    '<button class="btn ghost sm gbtn" data-a="go" data-r="bank">CIB</button>'+
-    (canEdit()?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+
-    (S.guest?'<button class="btn ghost sm gbtn" data-a="gologin">دخول</button>':'')+'</div>'+
+    (S.cust?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>')+
+    (S.cust?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="bank">CIB</button>')+
+    (canEdit()&&!S.cust?'<button class="btn ghost sm gbtn" data-a="reorder">تعديل</button>':'')+
+    (S.guest&&!S.cust?'<button class="btn ghost sm gbtn" data-a="gologin">دخول</button>':'')+'</div>'+
     '<div class="search">'+
       '<input id="q" placeholder="دور على صنف، ماركة، لون، مقاس…" value="'+esc(S.filter.q)+'">'+
       (S.filter.q?'<button class="sx" data-a="qclear" aria-label="مسح البحث">✕</button>':'')+
@@ -1709,7 +1746,8 @@ function viewProduct(){
         '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
-    h+='<div style="margin-top:14px"><button class="btn wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
+    if(S.cust) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
+    h+='<div style="margin-top:'+(S.cust?'8px':'14px')+'"><button class="btn'+(S.cust?' ghost':'')+' wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
     if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
   }
   h+='</div>';
@@ -1809,6 +1847,16 @@ function viewSettings(){
   if(canEdit()){
     h+=sLink(ICO_FIELDS,'الخانات','أي خانة تزودها هنا بتظهر في كل الأصناف','fields');
     h+=sLink(ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف','data');
+  }
+  if(canEdit()&&!S.cust){
+    h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
+      '<div class="mini">ابعت اللينك ده للزبون. بيفتح الكتالوج من غير تسجيل، ومن غير أي حاجة داخلية.</div>'+
+      '<div class="cpk" style="margin-top:8px"><div class="cpke">'+esc(customerLink())+'</div></div>'+
+      '<button class="btn ghost wide" data-a="copycustlink">انسخ لينك الزباين</button>'+
+      '<div class="field" style="margin-top:12px"><label>رقم واتساب الطلبات</label><input id="waphone" dir="ltr" inputmode="tel" autocomplete="off" placeholder="201012345678" value="'+esc(storeWa())+'"></div>'+
+      '<button class="btn wide" data-a="savewa">حفظ رقم الواتساب</button>'+
+      '<div class="hint">اكتب الرقم بالكود الدولي، من غير + ومن غير مسافات. مثال: 201012345678. الرقم ده اللي زرار «اطلب على واتساب» بيفتح عليه.</div>'+
+      '</div><div class="scard">';
   }
   h+=sLink(ICO_MOON,'المظهر',themeName,'theme');
   h+=sLink(ICO_BOOK,'المساعدة','دليل التركيب · قواعد الأمان','help');
@@ -2343,6 +2391,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='shareprod'){shareProduct(currentProduct());}
+  else if(a==='orderwa'){orderWhatsApp(currentProduct());}
+  else if(a==='copycustlink'){copyText(customerLink());}
+  else if(a==='savewa'){saveWa();}
   else if(a==='sharewa'){downloadShare();}
   else if(a==='sharedl'){downloadShare();}
   else if(a==='shareclose'){closeShare();}
@@ -4055,6 +4106,7 @@ if(loadCfg()){
   }
   maybeBoot();
 }
+try{ if(new URLSearchParams(location.search).get('c')==='1') S.cust=true; }catch(e){}
 S.route=parseHash();
 render();
 </script>
