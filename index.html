@@ -492,7 +492,7 @@ const S={
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
- chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'',
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'',
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -1235,6 +1235,36 @@ async function loadStockLog(id){
     render();
   }catch(e){ S.stockLog=[]; }
 }
+async function loadCost(id){
+  if(!canEdit()||!id) return;
+  if(S.costFor===id) return;
+  S.costFor=id;
+  try{
+    const sn=await getDoc(doc(S.db,'products',id,'private','cost'));
+    S.cost=sn.exists()? (sn.data()||{}) : {};
+    render();
+  }catch(e){ S.cost={}; }
+}
+async function saveCost(id,v){
+  const p=S.products.find(x=>x.id===id);
+  if(!p) return;
+  const n=Math.max(0,Math.floor(Number(v)||0));
+  try{
+    await setDoc(doc(S.db,'products',id,'private','cost'),{cost:n,updatedAt:serverTimestamp(),by:(S.user&&S.user.email)||''},{merge:true});
+    S.cost={cost:n};
+    toast(n?('سعر التكلفة اتحفظ: '+n):'اتمسح سعر التكلفة');
+    render();
+  }catch(e){ console.warn(e); toast('مش قادر أحفظ سعر التكلفة'); }
+}
+function marginText(p){
+  const c=Number(S.cost&&S.cost.cost)||0;
+  const pr=priceNum(p);
+  if(!c) return 'محتاج إدخال سعر التكلفة';
+  if(!pr.num) return 'سعر البيع مش متسجل';
+  const gain=pr.num-c;
+  const pct=Math.round((gain/pr.num)*1000)/10;
+  return (gain>=0?'الربح ':'الخسارة ')+Math.abs(gain)+' جنيه · '+Math.abs(pct)+'% من سعر البيع';
+}
 async function setStock(id,v,note){
   const p=S.products.find(x=>x.id===id);
   if(!p) return;
@@ -1827,6 +1857,20 @@ function viewProduct(){
           (lg.length? 'آخر حركة: '+esc(String(lg[0].from===null?'محتاج إدخال':lg[0].from)+' ← '+lg[0].to)+' · '+esc(fmtWhen(lg[0].at))+(lg[0].by?' · '+esc(lg[0].by):'')
                     : 'مفيش حركة مخزون مسجلة للصنف ده لسه.')+
         '</div>'+
+      '</div>';
+    }
+    if(canEdit()&&!S.editing){
+      loadCost(p.id);
+      const c=(S.costFor===p.id)?(Number(S.cost&&S.cost.cost)||0):null;
+      h+='<div class="card pad" style="margin-top:12px">'+
+        '<div class="pv-lab">سعر التكلفة</div>'+
+        '<div style="font-weight:700;font-size:15px;margin-bottom:10px">'+
+          (c===null?'بحمّل…':(c?('التكلفة '+c+' جنيه · '+marginText(p)):'محتاج إدخال'))+'</div>'+
+        '<div style="display:flex;gap:8px;align-items:center">'+
+          '<input id="costin" class="stin" type="number" inputmode="numeric" min="0" placeholder="سعر التكلفة" value="'+(c?c:'')+'">'+
+          '<button class="btn sm" data-a="costsave">حفظ التكلفة</button>'+
+        '</div>'+
+        '<div class="mini" style="margin-top:10px">الخانة دي مش بتتنزل لجهاز أي حد صلاحيته «مشاهدة فقط»، ولا للزوار. الحجب من قواعد فايرستور نفسها.</div>'+
       '</div>';
     }
     if(S.cust&&storeWa()) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
@@ -2495,6 +2539,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='orderwa'){orderWhatsApp(currentProduct());}
   else if(a==='stocksave'){const el=document.getElementById('stockin');setStock(S.route.id,(el&&el.value)||0,'');}
   else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
+  else if(a==='costsave'){const el=document.getElementById('costin');saveCost(S.route.id,(el&&el.value)||0);}
   else if(a==='copycustlink'){copyText(customerLink());}
   else if(a==='savewa'){saveWa();}
   else if(a==='sharewa'){downloadShare();}
