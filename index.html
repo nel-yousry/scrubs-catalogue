@@ -429,6 +429,13 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .shact{max-width:420px;margin:0 auto}
 .shhint{font-size:12.5px;color:var(--muted);text-align:center;margin:8px 0;line-height:1.6}
 .clink{margin-top:8px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--text);direction:ltr;word-break:break-all;text-align:center}
+.sbadge{display:inline-flex;align-items:center;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700}
+.sbadge.out{background:#fdecea;color:#b3261e}
+.sbadge.in{background:var(--surface2);color:var(--muted)}
+.stin{flex:1 1 90px;min-width:90px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;direction:ltr;text-align:center}
+.strow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.strow:last-child{border-bottom:0}
+.strow .stn{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shact a.btn{text-decoration:none}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
 .ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
@@ -453,7 +460,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 <script type="module">
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, getDocs, serverTimestamp, writeBatch, startAfter, enableIndexedDbPersistence } from 'firebase/firestore';
 
 const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
@@ -485,7 +492,7 @@ const S={
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
- chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'',
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -906,6 +913,7 @@ function render(){
   else if(S.route.name==='catalogue') body=canManage()?viewSetCatalogue():viewList();
   else if(S.route.name==='data') body=canEdit()?viewSetData():viewList();
   else if(S.route.name==='theme') body=viewSetTheme();
+  else if(S.route.name==='stock') body=canEdit()?viewStock():viewList();
   else if(S.route.name==='help') body=viewSetHelp();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
@@ -1201,6 +1209,49 @@ function storeWa(){
   const raw=String((S.storeExists&&S.store&&S.store.waPhone)||'').replace(/[^0-9]/g,'');
   return raw;
 }
+function stockOf(p){
+  const v=p&&p.stock;
+  return (typeof v==='number'&&isFinite(v))?v:null;
+}
+function stockLabel(p){
+  const st=stockOf(p);
+  if(st===null) return 'محتاج إدخال';
+  if(st<=0) return 'خلص';
+  return 'متوفر · '+st+' قطعة';
+}
+function stockTag(p){
+  const st=stockOf(p);
+  if(st===null) return '';
+  return st<=0?'<span class="tag sbadge out">خلص</span>':'';
+}
+async function loadStockLog(id){
+  if(!canEdit()||!id) return;
+  if(S.stockLogFor===id) return;
+  S.stockLogFor=id;
+  try{
+    const q=query(collection(S.db,'products',id,'stocklog'),orderBy('at','desc'),limit(5));
+    const sn=await getDocs(q);
+    S.stockLog=sn.docs.map(d=>Object.assign({id:d.id},d.data()));
+    render();
+  }catch(e){ S.stockLog=[]; }
+}
+async function setStock(id,v,note){
+  const p=S.products.find(x=>x.id===id);
+  if(!p) return;
+  const from=stockOf(p);
+  const to=Math.max(0,Math.floor(Number(v)||0));
+  try{
+    await setDoc(doc(S.db,'products',id),{stock:to,stockAt:serverTimestamp(),stockBy:(S.user&&S.user.email)||''},{merge:true});
+    const lp=S.products.find(x=>x.id===id); if(lp) lp.stock=to;
+    try{
+      await addDoc(collection(S.db,'products',id,'stocklog'),{at:serverTimestamp(),by:(S.user&&S.user.email)||'',from:from,to:to,note:note||''});
+    }catch(e){ console.warn('stocklog',e); }
+    S.stockLogFor='';
+    toast('المخزون بقى '+to);
+    await loadStockLog(id);
+    render();
+  }catch(e){ console.warn(e); toast('مش قادر أحفظ المخزون'); }
+}
 function customerLink(){
   return location.origin+location.pathname+'?c=1';
 }
@@ -1329,7 +1380,8 @@ function pcardHtml(p){
       '</div></div>'+
       '<div class="body"><h3>'+esc(name)+'</h3>'+
       (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
-      (val(p,'price')?'<div class="row"><span class="price">'+esc(val(p,'price'))+' جنيه</span></div>':'')+
+      (val(p,'price')?'<div class="row"><span class="price">'+esc(val(p,'price'))+' جنيه</span>'+(canEdit()&&stockOf(p)!==null?'<span class="mini">· '+stockOf(p)+' في المخزن</span>':'')+'</div>':'')+
+      (stockTag(p)?'<div class="row">'+stockTag(p)+'</div>':'')+
       '<div class="row">'+
         (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
         (val(p,'gender')?'<span class="tag g">'+esc(val(p,'gender'))+'</span>':'')+
@@ -1757,6 +1809,26 @@ function viewProduct(){
         '<div class="mini">آخر تعديل محفوظ: '+esc(fmtWhen(uv.at))+(S.versions.length>1?' · ومعاك '+(S.versions.length-1)+' نسخة أقدم':'')+'</div></div>'+
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
+    if(canEdit()&&!S.editing){
+      loadStockLog(p.id);
+      const st=stockOf(p);
+      const lg=(S.stockLogFor===p.id?S.stockLog:[]);
+      h+='<div class="card pad" style="margin-top:12px">'+
+        '<div class="pv-lab">المخزون</div>'+
+        '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+
+          '<div style="flex:1;min-width:120px;font-weight:700;font-size:15px">'+esc(stockLabel(p))+'</div>'+
+          '<button class="btn ghost sm" data-a="stockzero">خلص</button>'+
+        '</div>'+
+        '<div style="display:flex;gap:8px;align-items:center">'+
+          '<input id="stockin" class="stin" type="number" inputmode="numeric" min="0" placeholder="عدد القطع" value="'+(st===null?'':st)+'">'+
+          '<button class="btn sm" data-a="stocksave">حفظ الكمية</button>'+
+        '</div>'+
+        '<div class="mini" style="margin-top:10px">'+
+          (lg.length? 'آخر حركة: '+esc(String(lg[0].from===null?'محتاج إدخال':lg[0].from)+' ← '+lg[0].to)+' · '+esc(fmtWhen(lg[0].at))+(lg[0].by?' · '+esc(lg[0].by):'')
+                    : 'مفيش حركة مخزون مسجلة للصنف ده لسه.')+
+        '</div>'+
+      '</div>';
+    }
     if(S.cust&&storeWa()) h+='<div style="margin-top:14px"><button class="btn wide" data-a="orderwa">اطلب على واتساب</button></div>';
     h+='<div style="margin-top:'+(S.cust?'8px':'14px')+'"><button class="btn'+(S.cust?' ghost':'')+' wide" data-a="shareprod">شارك الصنف على واتساب</button></div>';
     if(canEdit()) h+='<div style="margin-top:8px"><button class="btn ghost wide" data-a="edit">تعديل الصنف</button></div>';
@@ -1839,6 +1911,23 @@ function setPage(title,sub,body){
 }
 
 /* ---------- settings: one row per page ---------- */
+function viewStock(){
+  const ps=S.products.slice().filter(p=>String(p.cat||'')!=='stethoscopes');
+  const missing=ps.filter(p=>stockOf(p)===null);
+  const out=ps.filter(p=>stockOf(p)!==null&&stockOf(p)<=0);
+  const row=p=>'<div class="strow"><div class="stn">'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+
+    (val(p,'brand')?'<span class="mini"> · '+esc(val(p,'brand'))+'</span>':'')+'</div>'+
+    '<span class="sbadge '+(stockOf(p)===null?'in':'out')+'">'+(stockOf(p)===null?'محتاج إدخال':'خلص')+'</span>'+
+    '<button class="btn ghost sm" data-a="open" data-id="'+p.id+'">افتح</button></div>';
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div style="flex:1"><h1>المخزون</h1>'+
+    '<div class="sub">'+out.length+' خلص · '+missing.length+' محتاج إدخال</div></div></div></div><div class="wrap">';
+  h+='<div class="card pad"><div class="pv-lab">خلص من المخزن</div>'+(out.length?out.map(row).join(''):'<div class="mini">مفيش حاجة خلصت.</div>')+'</div>';
+  h+='<div style="height:12px"></div><div class="card pad"><div class="pv-lab">لسه محتاج إدخال كمية</div>'+(missing.length?missing.map(row).join(''):'<div class="mini">كل الأصناف ليها كمية مسجلة.</div>')+'</div>';
+  h+='<div class="hint" style="margin-top:12px;text-align:center">الأصناف اللي فيها كمية أكبر من صفر مش بتظهر هنا. الكميات بتتكتب من صفحة الصنف.</div>';
+  h+='</div>';
+  return h;
+}
+
 function viewSettings(){
   const em=norm(S.user?S.user.email:'');
   const verified=!!(S.user&&S.user.emailVerified);
@@ -1858,6 +1947,7 @@ function viewSettings(){
   if(canEdit()){
     h+=sLink(ICO_FIELDS,'الخانات','أي خانة تزودها هنا بتظهر في كل الأصناف','fields');
     h+=sLink(ICO_CARD,'بيانات الدفع والنسخ','حساب CIB · نسخة احتياطية · استيراد ملف','data');
+    h+=sLink(ICO_TAG,'المخزون','اللي خلص · اللي محتاج إدخال كمية','stock');
   }
   if(canEdit()&&!S.cust){
     h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
@@ -2403,6 +2493,8 @@ document.addEventListener('click',async ev=>{
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='shareprod'){shareProduct(currentProduct());}
   else if(a==='orderwa'){orderWhatsApp(currentProduct());}
+  else if(a==='stocksave'){const el=document.getElementById('stockin');setStock(S.route.id,(el&&el.value)||0,'');}
+  else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
   else if(a==='copycustlink'){copyText(customerLink());}
   else if(a==='savewa'){saveWa();}
   else if(a==='sharewa'){downloadShare();}
@@ -4086,6 +4178,7 @@ function parseHash(){
   if(h==='/catalogue') return {name:'catalogue'};
   if(h==='/data') return {name:'data'};
   if(h==='/theme') return {name:'theme'};
+  if(h==='/stock') return {name:'stock'};
   if(h==='/help') return {name:'help'};
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};

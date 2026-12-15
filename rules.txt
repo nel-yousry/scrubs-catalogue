@@ -26,6 +26,15 @@ service cloud.firestore {
       allow read: if true;
       allow write: if canEdit();
       match /versions/{vid} { allow read, write: if canEdit(); }
+      /* حركة المخزون: تتقرا وتتكتب للي عنده تعديل بس، ومفيش تعديل أو مسح */
+      match /stocklog/{lid} {
+        allow read, create: if canEdit();
+        allow update, delete: if false;
+      }
+      /* سعر التكلفة وأي حاجة داخلية: مش بتتنزل للجهاز غير للي عنده تعديل */
+      match /private/{pid} {
+        allow read, write: if canEdit();
+      }
     }
     match /meta/{id} { allow read: if true; allow write: if canEdit(); }
 
