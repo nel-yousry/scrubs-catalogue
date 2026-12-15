@@ -416,6 +416,12 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .cimg img{display:block;max-width:240px;width:100%;border-radius:10px;margin-top:5px}
 .cday{text-align:center;font-size:11px;color:var(--muted);margin:12px 0 9px}
 .sortsel{font-family:inherit;font-size:13px;padding:5px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.shback{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60}
+.shsheet{position:fixed;inset-inline:0;bottom:0;z-index:61;background:var(--bg);border-radius:18px 18px 0 0;padding:14px 14px 18px;max-height:92vh;overflow:auto}
+.shhead{font-weight:700;font-size:15px;text-align:center;margin-bottom:10px}
+.shimg{max-width:320px;margin:0 auto 12px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.shimg img{display:block;width:100%}
+.shact{max-width:420px;margin:0 auto}
 .ccomposer{position:fixed;inset-inline:0;bottom:58px;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 6px;z-index:15}
 .ccwrap{display:flex;gap:6px;align-items:flex-end;max-width:760px;margin:0 auto}
 .ccwrap textarea{flex:1;min-height:38px;max-height:110px;resize:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-family:inherit;font-size:14px;background:var(--surface);color:var(--text)}
@@ -471,7 +477,7 @@ const S={
  remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, guest:false, up:{},
- chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}
+ chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -888,7 +894,7 @@ function render(){
   else if(S.route.name==='crocs') body=viewCrocs();
   else if(S.route.name==='steth') body=viewSteth();
   else body=viewList();
-  app.innerHTML=body+tabs();
+  app.innerHTML=body+tabs()+shareSheet();
 }
 
 function tabs(){
@@ -2335,6 +2341,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='shareprod'){shareProduct(currentProduct());}
+  else if(a==='sharewa'){shareToWhatsApp();}
+  else if(a==='sharedl'){downloadShare();}
+  else if(a==='shareclose'){closeShare();}
   else if(a==='chatsend'){chatSend();}
   else if(a==='chatolder'){chatOlder();}
   else if(a==='chatimgclear'){S.chat.img=null;render();}
@@ -3818,32 +3827,65 @@ async function productPoster(p){
   ctx.fillText(location.origin+location.pathname,W/2,H-34);
   return new Promise(function(res,rej){ cv.toBlob(function(b){ b?res(b):rej(new Error('canvas')); },'image/png',0.95); });
 }
-async function shareProduct(p){
-  if(!p) return;
+function shareText(p){
   const name=val(p,'nameAr')||val(p,'nameEn')||'صنف';
   const pr=priceNum(p);
   const link=location.origin+location.pathname+'#/p/'+p.id;
-  const text=name+(pr.raw?(' — '+pr.raw+' جنيه'):'')+'\n'+link;
+  return name+(pr.raw?(' — '+pr.raw+' جنيه'):'')+'\n'+link;
+}
+async function shareProduct(p){
+  if(!p) return;
   toast('بجهّز الصورة…');
   let blob=null;
   try{ blob=await productPoster(p); }catch(e){}
-  if(blob){
-    const file=new File([blob],'product.png',{type:'image/png'});
-    try{
-      if(navigator.canShare&&navigator.canShare({files:[file]})){
-        await navigator.share({files:[file],text:text});
-        return;
-      }
-    }catch(e){ if(e&&e.name==='AbortError') return; }
-    try{
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);
-      a.download='product-'+String(p.id||'image')+'.png';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
-    }catch(e){}
-  }
+  if(!blob){ window.open('https://wa.me/?text='+encodeURIComponent(shareText(p)),'_blank'); return; }
+  S.share={pid:p.id,url:URL.createObjectURL(blob),blob:blob};
+  render();
+}
+function shareSheet(){
+  const sh=S.share;
+  if(!sh||!sh.url) return '';
+  const p=S.products.find(function(x){return x.id===sh.pid;});
+  return '<div class="shback" data-a="shareclose"></div>'+
+    '<div class="shsheet">'+
+      '<div class="shhead">صورة الصنف جاهزة</div>'+
+      '<div class="shimg"><img src="'+sh.url+'" alt=""></div>'+
+      '<div class="shact">'+
+        '<button class="btn wide" data-a="sharewa">ابعتها على واتساب</button>'+
+        '<div style="height:8px"></div>'+
+        '<button class="btn ghost wide" data-a="sharedl">حمّل الصورة</button>'+
+        '<div style="height:8px"></div>'+
+        '<button class="btn ghost wide" data-a="shareclose">إغلاق</button>'+
+      '</div>'+
+    '</div>';
+}
+async function shareToWhatsApp(){
+  const sh=S.share; if(!sh||!sh.blob) return;
+  const p=S.products.find(function(x){return x.id===sh.pid;});
+  const text=shareText(p||{});
+  const file=new File([sh.blob],'product.png',{type:'image/png'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],text:text});
+      return;
+    }
+  }catch(e){ if(e&&e.name==='AbortError') return; }
+  downloadShare();
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
+}
+function downloadShare(){
+  const sh=S.share; if(!sh||!sh.url) return;
+  try{
+    const a=document.createElement('a');
+    a.href=sh.url;
+    a.download='product-'+String(sh.pid||'image')+'.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('اتحمّلت الصورة');
+  }catch(e){ toast('مش قادر أنزّل الصورة'); }
+}
+function closeShare(){
+  if(S.share&&S.share.url){ try{ URL.revokeObjectURL(S.share.url); }catch(e){} }
+  S.share=null; render();
 }
 
 const CHAT_CLOUD='mkpryapv';
