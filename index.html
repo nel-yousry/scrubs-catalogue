@@ -2343,7 +2343,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='copyshare'){copyText(location.origin+location.pathname);}
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='shareprod'){shareProduct(currentProduct());}
-  else if(a==='sharewa'){shareToWhatsApp();}
+  else if(a==='sharewa'){downloadShare();}
   else if(a==='sharedl'){downloadShare();}
   else if(a==='shareclose'){closeShare();}
   else if(a==='chatsend'){chatSend();}
@@ -3841,27 +3841,18 @@ async function shareProduct(p){
   let blob=null;
   try{ blob=await productPoster(p); }catch(e){}
   if(!blob){ window.open('https://wa.me/?text='+encodeURIComponent(shareText(p)),'_blank'); return; }
-  let native=false;
-  try{
-    const f=new File([blob],'product.png',{type:'image/png'});
-    native=!!(navigator.canShare&&navigator.canShare({files:[f]}));
-  }catch(e){}
-  S.share={pid:p.id,url:URL.createObjectURL(blob),blob:blob,native:native};
+  S.share={pid:p.id,url:URL.createObjectURL(blob),blob:blob};
   render();
-  clearTimeout(toastT); toastEl.classList.remove('on');
+  clearTimeout(toastT); toastEl.classList.remove('on'); toastEl.textContent='';
 }
 function shareSheet(){
   const sh=S.share;
   if(!sh||!sh.url) return '';
   const p=S.products.find(function(x){return x.id===sh.pid;});
   const wa='https://wa.me/?text='+encodeURIComponent(shareText(p||{}));
-  const acts=sh.native
-    ? '<button class="btn wide" data-a="sharewa">ابعتها على واتساب</button>'+
-      '<div style="height:8px"></div>'+
-      '<button class="btn ghost wide" data-a="sharedl">حمّل الصورة</button>'
-    : '<button class="btn wide" data-a="sharedl">حمّل الصورة</button>'+
-      '<div class="shhint">نزّل الصورة الأول، وبعد كده ابعتها في واتساب.</div>'+
-      '<a class="btn ghost wide" href="'+wa+'" target="_blank" rel="noopener">افتح واتساب</a>';
+  const acts='<button class="btn wide" data-a="sharedl">حمّل الصورة</button>'+
+    '<div class="shhint">نزّل الصورة الأول، وبعد كده افتح واتساب وابعتها.</div>'+
+    '<a class="btn ghost wide" href="'+wa+'" target="_blank" rel="noopener">افتح واتساب</a>';
   return '<div class="shback" data-a="shareclose"></div>'+
     '<div class="shsheet">'+
       '<div class="shhead">صورة الصنف جاهزة</div>'+
@@ -3872,24 +3863,6 @@ function shareSheet(){
         '<button class="btn ghost wide" data-a="shareclose">إغلاق</button>'+
       '</div>'+
     '</div>';
-}
-async function shareToWhatsApp(){
-  const sh=S.share; if(!sh||!sh.blob) return;
-  const p=S.products.find(function(x){return x.id===sh.pid;});
-  const text=shareText(p||{});
-  const file=new File([sh.blob],'product.png',{type:'image/png'});
-  try{
-    if(navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({files:[file],text:text});
-      return;
-    }
-  }catch(e){
-    if(e&&e.name==='AbortError') return;
-    S.share.native=false;
-    downloadShare();
-    render();
-    return;
-  }
 }
 function downloadShare(){
   const sh=S.share; if(!sh||!sh.url) return;
