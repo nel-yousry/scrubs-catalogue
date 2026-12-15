@@ -1691,8 +1691,9 @@ function sLink(icon,title,sub,r){
     '<span class="stxt"><span class="stt">'+title+'</span>'+(sub?'<span class="ss">'+sub+'</span>':'')+'</span>'+
     '<span class="schev">›</span></div>';
 }
+function backBtn(){return '<button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع للإعدادات" title="رجوع للإعدادات">→</button>';}
 function setPage(title,sub,body){
-  return '<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings">→</button><div><h1>'+title+'</h1>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div></div></div><div class="wrap">'+body+'</div>';
+  return '<div class="bar"><div class="top">'+backBtn()+'<div><h1>'+title+'</h1>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div></div></div><div class="wrap">'+body+'</div>';
 }
 
 /* ---------- settings: one row per page ---------- */
@@ -1830,7 +1831,7 @@ function viewMembers(){
   const pend=all.filter(m=>statusOf(m)==='pending');
   const rej=all.filter(m=>statusOf(m)==='rejected');
   const appr=all.filter(m=>statusOf(m)==='approved'||statusOf(m)==='blocked');
-  let h='<div class="bar"><div class="top"><div><h1>الأعضاء</h1><div class="sub">'+appr.length+' عضو · '+pend.length+' طلب مستني · '+rej.length+' مرفوض</div></div></div></div><div class="wrap">';
+  let h='<div class="bar"><div class="top">'+backBtn()+'<div><h1>الأعضاء</h1><div class="sub">'+appr.length+' عضو · '+pend.length+' طلب مستني · '+rej.length+' مرفوض</div></div></div></div><div class="wrap">';
 
   h+='<div class="sec">طلبات الانضمام</div><div class="card pad">';
   if(!pend.length) h+='<div class="mini">مفيش طلبات جديدة.</div>';
