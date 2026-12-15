@@ -3883,9 +3883,13 @@ async function shareToWhatsApp(){
       await navigator.share({files:[file],text:text});
       return;
     }
-  }catch(e){ if(e&&e.name==='AbortError') return; }
-  downloadShare();
-  toast('الصورة اتحمّلت، افتح واتساب وابعتها',4000);
+  }catch(e){
+    if(e&&e.name==='AbortError') return;
+    S.share.native=false;
+    downloadShare();
+    render();
+    return;
+  }
 }
 function downloadShare(){
   const sh=S.share; if(!sh||!sh.url) return;
