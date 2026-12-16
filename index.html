@@ -1234,7 +1234,9 @@ function storeWa(){
 }
 /* الأصناف اللي لسه من غير اسم مش بتظهر للزائر، وبتفضل ظاهرة لأي حد داخل بحساب */
 function namedProduct(p){ return !!(val(p,'nameAr')||val(p,'nameEn')); }
-function visibleProduct(p){ return !!S.user || namedProduct(p); }
+function isPublished(p){ return !p || p.published!==false; }
+/* الزائر ولينك الزباين بيشوفوا المنشور بس، وأي حد داخل بيشوف الكل */
+function visibleProduct(p){ return !!S.user || (namedProduct(p)&&isPublished(p)); }
 function stockOf(p){
   const v=p&&p.stock;
   return (typeof v==='number'&&isFinite(v))?v:null;
@@ -1497,6 +1499,7 @@ function pcardHtml(p){
       (val(p,'nameEn')?'<div class="en">'+esc(val(p,'nameEn'))+'</div>':'')+
       (val(p,'price')?'<div class="row"><span class="price">'+esc(val(p,'price'))+' جنيه</span>'+(canEdit()&&stockOf(p)!==null?'<span class="mini">· '+stockOf(p)+' في المخزن</span>':'')+'</div>':'')+
       (stockTag(p)?'<div class="row">'+stockTag(p)+'</div>':'')+
+      ((S.user&&!isPublished(p))?'<div class="row"><span class="tag sbadge out">مسودة</span></div>':'')+
       '<div class="row">'+
         (val(p,'brand')?'<span class="tag">'+esc(val(p,'brand'))+'</span>':'')+
         (val(p,'gender')?'<span class="tag g">'+esc(val(p,'gender'))+'</span>':'')+
@@ -1533,10 +1536,11 @@ function viewReorder(){
 function viewList(){
   if(S.reorder) return viewReorder();
   const live=S.products.filter(function(x){return !x.deleted&&visibleProduct(x);});
+  const pubN=live.filter(isPublished).length, draftN=live.length-pubN;
   const ps=sortProducts(filtered().filter(p=>String(p.cat||'')!=='stethoscopes'));
   const brands=[...new Set(live.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
-  let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+live.length+' صنف · '+brands.length+' ماركة</div></div>'+
+  let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+(S.user?(pubN+' منشور · '+draftN+' مسودة'):(pubN+' صنف'))+' · '+brands.length+' ماركة</div></div>'+
     (canEdit()&&!S.cust?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
     ((S.cust||!S.user)?'':'<button class="btn ghost sm gbtn" data-a="go" data-r="client">التعامل مع العميل</button>')+
@@ -1865,6 +1869,7 @@ function viewProduct(){
 
   h+='<div class="wrap">';
   if(S.imgFail) h+='<div class="errbar"><span>'+esc(S.imgFail.msg||'الصورة مش اتحفظت')+'</span><button class="btn sm" data-a="retryimg">حاول تحفظ تاني</button></div>';
+  if(canEdit()&&!isPublished(p)) h+='<div class="errbar"><span>الصنف ده مسودة: مش ظاهر للزباين ولا في لينك الزباين.</span></div>';
   if(S.editing) h+='<div class="ok">التعديل بيتحفظ لوحده. أي حد تاني معاه حساب هيشوفه على طول.</div>';
   h+='<div class="card pad">'+imgBox('big','الصورة الكبيرة',100)+imgBox('small','الصورة الصغيرة',50)+'</div>';
 
@@ -1926,6 +1931,11 @@ function viewProduct(){
         '<button class="btn ghost sm" data-a="undo">تراجع عن آخر تعديل</button></div>';
     }
     if(canEdit()&&!S.editing){
+      h+='<div class="card pad" style="margin-top:12px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
+        '<div style="flex:1;min-width:130px"><div class="pv-lab">حالة الصنف</div>'+
+        '<div style="font-weight:700;font-size:15px">'+(isPublished(p)?'منشور · ظاهر للزباين':'مسودة · مخفي عن الزباين')+'</div></div>'+
+        '<button class="btn '+(isPublished(p)?'ghost':'')+' sm" data-a="pubtoggle">'+(isPublished(p)?'حوّله مسودة':'انشره')+'</button>'+
+      '</div></div>';
       loadStockLog(p.id);
       const st=stockOf(p);
       const lg=(S.stockLogFor===p.id?S.stockLog:[]);
@@ -2682,6 +2692,17 @@ document.addEventListener('click',async ev=>{
   else if(a==='go'){S.editing=false;S.draft=null;nav(t.dataset.r);if(parseHash().name===S.route.name)render();}
   else if(a==='shareprod'){shareProduct(currentProduct());}
   else if(a==='orderwa'){orderWhatsApp(currentProduct());}
+  else if(a==='pubtoggle'){
+    const p=currentProduct();
+    if(p){
+      const next=!isPublished(p);
+      setDoc(doc(S.db,'products',p.id),{published:next},{merge:true}).then(function(){
+        p.published=next;
+        logAudit(p.id, next?'اتنشر':'اتحوّل مسودة');
+        toast(next?'الصنف بقى منشور':'الصنف بقى مسودة'); render();
+      }).catch(function(){ toast('مش قادر أغيّر الحالة'); });
+    }
+  }
   else if(a==='stocksave'){const el=document.getElementById('stockin');setStock(S.route.id,(el&&el.value)||0,'');}
   else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
   else if(a==='costsave'){const el=document.getElementById('costin');saveCost(S.route.id,(el&&el.value)||0);}
