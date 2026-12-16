@@ -1573,9 +1573,9 @@ function viewList(){
 
   const stethN=S.products.filter(p=>String(p.cat||'')==='stethoscopes').length;
   h+='<div class="wrap wide" style="padding-bottom:0"><div class="tiles">'+
-    '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span>'+(OVERHEAD_ITEMS.length?'<span class="t-n">'+OVERHEAD_ITEMS.length+'</span>':'')+'</button>'+
-    '<button class="tile" data-a="go" data-r="steth"><span class="t-ico">🩺</span><span class="t-t">السماعات الطبية</span>'+(stethN?'<span class="t-n">'+stethN+'</span>':'')+'</button>'+
-    '<button class="tile" data-a="go" data-r="crocs"><span class="t-ico">🥿</span><span class="t-t">كروكس</span>'+(CROCS_ITEMS.length?'<span class="t-n">'+CROCS_ITEMS.length+'</span>':'')+'</button>'+
+    '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span><span class="t-n">'+OVERHEAD_ITEMS.length+'</span></button>'+
+    '<button class="tile" data-a="go" data-r="steth"><span class="t-ico">🩺</span><span class="t-t">السماعات الطبية</span><span class="t-n">'+stethN+'</span></button>'+
+    '<button class="tile" data-a="go" data-r="crocs"><span class="t-ico">🥿</span><span class="t-t">كروكس</span><span class="t-n">'+CROCS_ITEMS.length+'</span></button>'+
   '</div></div>';
 
   if(!ps.length){
