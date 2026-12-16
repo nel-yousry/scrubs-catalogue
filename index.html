@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f4f5">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="الكتالوج">
@@ -585,12 +588,15 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const IMG_OK=/^data:image\/(png|jpe?g|webp|gif|svg\+xml);/i;
 /* صور Cloudinary بنطلبها بصيغة حديثة وجودة تلقائية: الملف بيبقى أخف بكتير،
    و f_auto بيختار webp/avif للمتصفحات اللي بتدعمها ويسيب jpeg للباقي، فمفيش صورة بتتكسر */
-function cloudAuto(v){
+function cloudAuto(v,w){
   if(!/^https:\/\/res\.cloudinary\.com\//i.test(v)) return v;
   if(/\/image\/upload\/(f_auto|q_auto|w_|c_)/.test(v)) return v;
-  return v.replace('/image/upload/','/image/upload/f_auto,q_auto/');
+  const t=w?('f_auto,q_auto,w_'+w):'f_auto,q_auto';
+  return v.replace('/image/upload/','/image/upload/'+t+'/');
 }
-function imgSrc(u){const v=String(u==null?'':u); if(!v) return ''; return (IMG_OK.test(v)||/^https:\/\//i.test(v))?cloudAuto(v):'';}
+/* w اختياري: بنطلب الصورة بعرض مناسب للمكان اللي هتتعرض فيه بدل ما ننزّل مقاس كامل
+   في شبكة الأصناف. الصفحة الكاملة بتطلبها بحجمها الأصلي. */
+function imgSrc(u,w){const v=String(u==null?'':u); if(!v) return ''; return (IMG_OK.test(v)||/^https:\/\//i.test(v))?cloudAuto(v,w):'';}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const norm=e=>String(e||'').trim().toLowerCase();
 
@@ -1566,11 +1572,11 @@ function fabricNames(p){
 
 function pcardHtml(p){
     const big=p.big&&p.big.u, small=p.small&&p.small.u;
-    const bigSafe=imgSrc(big), smallSafe=imgSrc(small);
+    const bigSafe=imgSrc(big,400), smallSafe=imgSrc(small,200);
     const name=val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم';
     return '<div class="card pcard" data-a="open" data-id="'+p.id+'">'+
       '<div class="imgs"><div class="inner">'+
-        (bigSafe?'<img class="big" src="'+esc(bigSafe)+'" style="width:'+(p.big.w||100)+'%" alt="">':phBox('big'))+
+        (bigSafe?'<img class="big" src="'+esc(bigSafe)+'" style="width:'+(p.big.w||100)+'%" alt="" loading="lazy" decoding="async">':phBox('big'))+
         (smallSafe?'<img class="lgobadge" style="'+logoStyle(p)+'" src="'+esc(smallSafe)+'" alt="">':'')+
       '</div></div>'+
       '<div class="body"><h3>'+esc(name)+'</h3>'+
