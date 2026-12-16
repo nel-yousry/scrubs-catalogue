@@ -478,6 +478,7 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .dtab th{font-size:11.5px;color:#6b7a82;font-weight:700}
 .dtab td.old{color:#a33}
 .dtab td.new{color:#137a3a}
+.dtab td{word-break:break-word;overflow-wrap:anywhere}
 .revact{display:flex;gap:8px;margin-top:10px}
 .revact .btn{flex:1}
 .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:#6b7a82}
@@ -4682,12 +4683,11 @@ function revCard(it){
      '<div style="min-width:0"><div style="font-weight:700;font-size:14px">'+esc(it.name)+'</div>'+
      '<div class="mini">'+esc(it.brand||'بدون ماركة')+' · '+esc(fmtWhen(it.at))+(it.last?' · آخر حالة محفوظة':'')+'</div></div>'+pill+'</div>';
   h+='<table class="dtab"><thead><tr><th>الخانة</th><th>قبل</th><th>بعد</th></tr></thead><tbody>';
-  it.diffs.slice(0,8).forEach(function(x){
-    const cut=function(t){t=String(t||'');return t.length>70?t.slice(0,70)+'…':(t||'—');};
+  const cut=function(t){t=String(t||'');return t.length>220?t.slice(0,220)+'…':(t||'—');};
+  it.diffs.forEach(function(x){
     h+='<tr><td>'+esc(x.l)+'</td><td class="old">'+esc(cut(x.a))+'</td><td class="new">'+esc(cut(x.b))+'</td></tr>';
   });
   h+='</tbody></table>';
-  if(it.diffs.length>8) h+='<div class="mini" style="margin-top:6px">و'+(it.diffs.length-8)+' خانة كمان</div>';
   if(st==='wait'){
     h+='<div class="revact"><button class="btn" data-a="revok" data-k="'+esc(it.key)+'">موافق</button><button class="btn ghost" data-a="revno" data-k="'+esc(it.key)+'">مرفوض</button></div>';
   }else{
