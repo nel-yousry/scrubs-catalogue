@@ -4532,6 +4532,14 @@ document.addEventListener('input',function(ev){
 });
 
 /* ================= شاشة البيانات الناقصة ================= */
+/* حساب «مشاهدة فقط» ممكن يوصل للشاشة دي باللينك المباشر: بدل شاشة مكسورة، بنقوله بصراحة */
+function editOnlyCard(what){
+  return '<div class="wrap"><div class="empty"><div class="big">🔒</div>'+
+    'الشاشة دي محتاجة صلاحية تعديل.'+
+    '<div style="height:10px"></div><div class="mini" style="max-width:320px;margin:0 auto;line-height:1.7">صلاحيتك «مشاهدة فقط»، فمش هتقدر '+esc(what)+'. لو محتاجها، اطلب من Nel يغيّر صلاحيتك من تبويب الأعضاء.</div>'+
+    '<div style="height:14px"></div><button class="btn ghost" data-a="go" data-r="settings">رجوع للإعدادات</button>'+
+    '</div></div>';
+}
 const COMP_FIELDS=[
  {k:'nameEn',l:'الاسم بالإنجليزي',g:'أساسي',t:'text'},
  {k:'model',l:'رقم الموديل',g:'أساسي',t:'text'},
@@ -4662,6 +4670,7 @@ function compEditor(p){
   return h+'</div>';
 }
 function viewComplete(){
+  if(!canEdit()) return '<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع">→</button><div style="flex:1"><h1>البيانات الناقصة</h1></div></div></div>'+editOnlyCard('تكتب أو تعدّل في بيانات الأصناف');
   const live=S.products.filter(function(p){return !p.deleted;});
   const total=live.length;
   const full=live.filter(function(p){return compScore(p)===COMP_FIELDS.length;}).length;
@@ -4792,6 +4801,7 @@ function revCard(it){
   return h+'</div>';
 }
 function viewReview(){
+  if(!canEdit()) return '<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع">→</button><div style="flex:1"><h1>مراجعة التغييرات</h1></div></div></div>'+editOnlyCard('توافق أو ترفض التغييرات');
   if(!S.rev.loaded&&!S.rev.busy) setTimeout(loadReview,0);
   const items=S.rev.items;
   const pend=items.filter(function(i){const d=S.rev.dec[i.key];return !d;}).length;
