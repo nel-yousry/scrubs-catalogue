@@ -1539,7 +1539,7 @@ function viewList(){
   const pubN=live.filter(isPublished).length, draftN=live.length-pubN;
   const ps=sortProducts(filtered().filter(p=>String(p.cat||'')!=='stethoscopes'));
   const brands=[...new Set(live.map(p=>val(p,'brand')).filter(Boolean))];
-  const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
+  const genders=[...new Set(live.map(p=>val(p,'gender')).filter(Boolean))];
   let h='<div class="bar" id="hdr"><div class="top"><img class="mslogo" alt="Medical Store" src="'+MSLOGO+'"><div><h1>كتالوج السكرابس</h1><div class="sub">'+(S.user?(pubN+' منشور · '+draftN+' مسودة'):(pubN+' صنف'))+' · '+brands.length+' ماركة</div></div>'+
     (canEdit()&&!S.cust?'<button class="btn sm" data-a="new">+ صنف</button>':'')+
     '<button class="btn ghost sm gbtn" data-a="go" data-r="care">سياسة الغسيل</button>'+
@@ -1579,7 +1579,7 @@ function viewList(){
     '</div>'+
     '</div>';
 
-  const stethN=S.products.filter(p=>String(p.cat||'')==='stethoscopes').length;
+  const stethN=live.filter(p=>String(p.cat||'')==='stethoscopes').length;
   h+='<div class="wrap wide" style="padding-bottom:0"><div class="tiles">'+
     '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span><span class="t-n">'+OVERHEAD_ITEMS.length+'</span></button>'+
     '<button class="tile" data-a="go" data-r="steth"><span class="t-ico">🩺</span><span class="t-t">السماعات الطبية</span><span class="t-n">'+stethN+'</span></button>'+
@@ -1852,6 +1852,7 @@ function fieldInput(f,v){
 
 function viewProduct(){
   const p=currentProduct();
+  if(p&&!visibleProduct(p)) return '<div class="wrap"><div class="empty"><div class="big">🤷</div>الصنف ده مش موجود (ممكن يكون اتمسح من جهاز تاني).<div style="height:12px"></div><button class="btn" data-a="go" data-r="list">رجوع للكتالوج</button></div></div>';
   if(!p) return '<div class="wrap"><div class="empty"><div class="big">🤷</div>الصنف ده مش موجود (ممكن يكون اتمسح من جهاز تاني).<div style="height:12px"></div><button class="btn" data-a="go" data-r="list">رجوع للكتالوج</button></div></div>';
   if(!S.editing&&canEdit()&&S.versionsFor!==p.id){ loadVersions(p.id).then(()=>render()); }
   if(!S.draft||S.draft.id!==p.id){
