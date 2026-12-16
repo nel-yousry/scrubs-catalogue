@@ -915,7 +915,7 @@ function render(){
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
-  if(S.guest&&['settings','fields','members','guide','overhead','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+  if(S.guest&&['settings','fields','members','guide','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
   /* customer link: catalogue and product pages only, nothing internal */
   if(S.cust&&['list','product','care','bank'].indexOf(S.route.name)<0) S.route={name:'list',id:null};
   /* صفحة «التعامل مع العميل» داخلية: محتاجة تسجيل دخول */
@@ -1571,9 +1571,9 @@ function viewList(){
     '</div>'+
     '</div>';
 
-  const stethN=filtered().filter(p=>String(p.cat||'')==='stethoscopes').length;
+  const stethN=S.products.filter(p=>String(p.cat||'')==='stethoscopes').length;
   h+='<div class="wrap wide" style="padding-bottom:0"><div class="tiles">'+
-    '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span></button>'+
+    '<button class="tile" data-a="go" data-r="overhead"><span class="t-ico">🧾</span><span class="t-t">الأوفر هيد</span>'+(OVERHEAD_ITEMS.length?'<span class="t-n">'+OVERHEAD_ITEMS.length+'</span>':'')+'</button>'+
     '<button class="tile" data-a="go" data-r="steth"><span class="t-ico">🩺</span><span class="t-t">السماعات الطبية</span>'+(stethN?'<span class="t-n">'+stethN+'</span>':'')+'</button>'+
     '<button class="tile" data-a="go" data-r="crocs"><span class="t-ico">🥿</span><span class="t-t">كروكس</span>'+(CROCS_ITEMS.length?'<span class="t-n">'+CROCS_ITEMS.length+'</span>':'')+'</button>'+
   '</div></div>';
