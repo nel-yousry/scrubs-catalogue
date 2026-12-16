@@ -144,6 +144,14 @@ a{color:#0f6d68}
 .tabs button{flex:1;border:0;background:none;font:inherit;font-size:11.5px;color:#8b979e;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
 .tabs button.on{color:#0f4c5c;font-weight:700}
 .tabs .ico{width:21px;height:21px;display:block}
+.donebar{position:fixed;inset-inline:0;bottom:0;z-index:80;display:none;justify-content:flex-end;gap:8px;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(0,0,0,.10),rgba(0,0,0,0))}
+.donebar.on{display:flex}
+.donebar button{border:0;background:#0f4c5c;color:#fff;font:inherit;font-weight:700;font-size:14px;border-radius:12px;padding:10px 22px;box-shadow:0 8px 22px -10px #000}
+.sk{cursor:default}
+.sk .skimg{height:170px;border-radius:12px;background:linear-gradient(100deg,#eceae4 30%,#f6f4ef 50%,#eceae4 70%);background-size:220% 100%;animation:skm 1.2s linear infinite}
+.sk .skl{height:12px;border-radius:6px;margin:9px 0;background:linear-gradient(100deg,#eceae4 30%,#f6f4ef 50%,#eceae4 70%);background-size:220% 100%;animation:skm 1.2s linear infinite}
+.sk .w70{width:70%}.sk .w40{width:40%}.sk .w55{width:55%}
+@keyframes skm{0%{background-position:120% 0}100%{background-position:-20% 0}}
 .toast{position:fixed;inset-inline:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;background:#16323c;color:#fff;border-radius:13px;padding:11px 14px;font-size:13.5px;text-align:center;box-shadow:0 10px 30px -12px #000;opacity:0;transform:translateY(8px);transition:.22s;pointer-events:none}
 .toast.on{opacity:1;transform:none}
 .uprog{position:fixed;inset-inline:12px;bottom:calc(126px + env(safe-area-inset-bottom));z-index:70;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px -18px #000;padding:11px 13px;display:none}
@@ -507,6 +515,28 @@ const CFG_KEY='scrubs_cfg_v1', STEP_KEY='scrubs_step_v1';
 const USER_DOMAIN='scrubs-catalogue.app';
 const BAKED_CFG={apiKey:"AIzaSyCdTiJW0-77w3ywy7uN_RVJeEGpsP7ugro",authDomain:"scrubs-catalogue.firebaseapp.com",projectId:"scrubs-catalogue",storageBucket:"scrubs-catalogue.firebasestorage.app",messagingSenderId:"116537954537",appId:"1:116537954537:web:115609e63f2c388de52078",adminUser:"nel",adminEmail:""};
 const app=document.getElementById('app'), toastEl=document.getElementById('toast');
+/* iOS مبيحطّش زرار «تم» على كيبورد الأرقام، فالخانة كانت بتقفل لوحدها مفيش.
+   بنحطّ زرار «تم» فوق الكيبورد، وبنقفل الخانة لو دوست في أي حتة براها. */
+function doneBarEl(){
+  let b=document.getElementById('donebar');
+  if(!b){ b=document.createElement('div'); b.id='donebar'; b.className='donebar';
+    b.innerHTML='<button type="button" id="donebtn">تم</button>'; document.body.appendChild(b); }
+  return b;
+}
+function doneBarShow(on){ try{ doneBarEl().classList.toggle('on',!!on); }catch(e){} }
+function isNumField(el){
+  if(!el||el.tagName!=='INPUT') return false;
+  const m=String(el.getAttribute('inputmode')||'').toLowerCase();
+  return m==='numeric'||m==='decimal'||el.type==='number';
+}
+document.addEventListener('focusin',function(ev){ doneBarShow(isNumField(ev.target)); });
+document.addEventListener('focusout',function(){ setTimeout(function(){ doneBarShow(isNumField(document.activeElement)); },150); });
+document.addEventListener('pointerdown',function(ev){
+  const b=document.getElementById('donebtn');
+  if(b&&(ev.target===b||b.contains(ev.target))){ ev.preventDefault(); const a=document.activeElement; if(a&&a.blur) a.blur(); doneBarShow(false); return; }
+  const a=document.activeElement;
+  if(a&&a.tagName==='INPUT'&&a!==ev.target&&!a.contains(ev.target)){ try{a.blur();}catch(e){} }
+},true);
 
 const DEFAULT_FIELDS=[
  {id:'nameAr',label:'الاسم بالعربي',type:'text',card:true},
@@ -552,7 +582,14 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 /* only ever put an image data URL or an https URL into a src attribute: a member with edit rights
    must not be able to break out of the attribute and run script in another member's browser */
 const IMG_OK=/^data:image\/(png|jpe?g|webp|gif|svg\+xml);/i;
-function imgSrc(u){const v=String(u==null?'':u); if(!v) return ''; return (IMG_OK.test(v)||/^https:\/\//i.test(v))?v:'';}
+/* صور Cloudinary بنطلبها بصيغة حديثة وجودة تلقائية: الملف بيبقى أخف بكتير،
+   و f_auto بيختار webp/avif للمتصفحات اللي بتدعمها ويسيب jpeg للباقي، فمفيش صورة بتتكسر */
+function cloudAuto(v){
+  if(!/^https:\/\/res\.cloudinary\.com\//i.test(v)) return v;
+  if(/\/image\/upload\/(f_auto|q_auto|w_|c_)/.test(v)) return v;
+  return v.replace('/image/upload/','/image/upload/f_auto,q_auto/');
+}
+function imgSrc(u){const v=String(u==null?'':u); if(!v) return ''; return (IMG_OK.test(v)||/^https:\/\//i.test(v))?cloudAuto(v):'';}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const norm=e=>String(e||'').trim().toLowerCase();
 
@@ -1629,9 +1666,11 @@ function viewList(){
   if(!ps.length){
     /* while later groups are still on their way, an empty result is not final */
     if(S.prodLoading){
-      h+='<div class="wrap"><div class="empty"><div class="big">⏳</div>بنجيب الأصناف… النتايج هتظهر أول ما توصل.'+
-        '<div style="height:8px"></div><div class="mini">الفلتر اللي اخترته شغال، والباقي بيتحمّل في الخلفية.</div>'+
-        '</div></div>';
+      let sk='';
+      for(let i=0;i<6;i++) sk+='<div class="card pcard sk"><div class="imgs"><div class="skimg"></div></div>'+
+        '<div class="body"><div class="skl w70"></div><div class="skl w40"></div><div class="skl w55"></div></div></div>';
+      h+='<div class="wrap wide"><div class="grid">'+sk+'</div>'+
+        '<div class="mini" style="text-align:center;padding:10px 0 4px">بنجيب الأصناف… النتايج هتظهر أول ما توصل.</div></div>';
       return h;
     }
     h+='<div class="wrap"><div class="empty"><div class="big">🧺</div>'+
@@ -1855,7 +1894,7 @@ function fabEditor(){
   return '<div class="fabrows">'+
     (rows.length?rows.map((r,i)=>'<div class="fabrow">'+
       '<input class="nm" data-fab="name" data-i="'+i+'" dir="auto" value="'+esc(r.name)+'" placeholder="اسم الخامة (بوليستر)">'+
-      '<input class="pc" data-fab="pct" data-i="'+i+'" inputmode="numeric" value="'+esc(r.pct)+'" placeholder="73">'+
+      '<input class="pc" data-fab="pct" data-i="'+i+'" inputmode="numeric" enterkeyhint="done" value="'+esc(r.pct)+'" placeholder="73">'+
       '<span class="pcw">%</span>'+
       '<button type="button" class="x" data-a="fabdel" data-i="'+i+'">✕</button></div>').join(''):
       '<div class="mini">مفيش خامات لسه. اضغط "خامة جديدة".</div>')+
@@ -1884,7 +1923,7 @@ function fieldInput(f,v){
       opts.map(o=>'<option value="'+esc(o)+'"'+(v===o?' selected':'')+'>'+esc(o)+'</option>').join('')+
       (v&&!opts.includes(v)?'<option value="'+vv+'" selected>'+vv+'</option>':'')+'</select>';
   }
-  if(f.type==='price') return '<input data-in="f:'+id+'" inputmode="decimal" dir="auto" value="'+vv+'" placeholder="0"><div class="hint">جنيه</div>';
+  if(f.type==='price') return '<input data-in="f:'+id+'" inputmode="decimal" enterkeyhint="done" dir="auto" value="'+vv+'" placeholder="0"><div class="hint">جنيه</div>';
   if(f.type==='list') return '<input data-in="f:'+id+'" dir="auto" value="'+vv+'" placeholder="افصل بينهم بـ ، "><div class="hint">'+
     (v?'<span class="chipsview">'+v.split('،').map(x=>'<span class="tag">'+esc(x.trim())+'</span>').join('')+'</span>':'')+'</div>';
   return '<input data-in="f:'+id+'" dir="auto" value="'+vv+'">';
@@ -1987,7 +2026,7 @@ function viewProduct(){
           '<button class="btn ghost sm" data-a="stockzero">خلص</button>'+
         '</div>'+
         '<div style="display:flex;gap:8px;align-items:center">'+
-          '<input id="stockin" class="stin" type="number" inputmode="numeric" min="0" placeholder="عدد القطع" value="'+(st===null?'':st)+'">'+
+          '<input id="stockin" class="stin" type="number" inputmode="numeric" enterkeyhint="done" min="0" placeholder="عدد القطع" value="'+(st===null?'':st)+'">'+
           '<button class="btn sm" data-a="stocksave">حفظ الكمية</button>'+
         '</div>'+
         '<div class="mini" style="margin-top:10px">'+
@@ -2004,7 +2043,7 @@ function viewProduct(){
         '<div style="font-weight:700;font-size:15px;margin-bottom:10px">'+
           (c===null?'بحمّل…':(c?('التكلفة '+c+' جنيه · '+marginText(p)):'محتاج إدخال'))+'</div>'+
         '<div style="display:flex;gap:8px;align-items:center">'+
-          '<input id="costin" class="stin" type="number" inputmode="numeric" min="0" placeholder="سعر التكلفة" value="'+(c?c:'')+'">'+
+          '<input id="costin" class="stin" type="number" inputmode="numeric" enterkeyhint="done" min="0" placeholder="سعر التكلفة" value="'+(c?c:'')+'">'+
           '<button class="btn sm" data-a="costsave">حفظ التكلفة</button>'+
         '</div>'+
         '<div class="mini" style="margin-top:10px">الخانة دي مش بتتنزل لجهاز أي حد صلاحيته «مشاهدة فقط»، ولا للزوار. الحجب من قواعد فايرستور نفسها.</div>'+
@@ -2250,7 +2289,7 @@ function viewSetCatalogue(){
   b+='<div class="subhead">تعديل سعر بالجملة</div>'+
     '<div class="field"><label>الماركة</label><select id="bulkbrand"><option value="">— اختار ماركة —</option>'+
       brandsAll().map(x=>'<option value="'+esc(x)+'">'+esc(x)+' ('+brandUse(x).length+' صنف)</option>').join('')+'</select></div>'+
-    '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
+    '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" enterkeyhint="done" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
     '<button class="btn wide" data-a="bulkpreview">معاينة قبل التنفيذ</button>'+
     '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div>';
   const usedMap={};
@@ -2752,6 +2791,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='compsave'){compSave(t.dataset.id);}
   else if(a==='compsug'){const k=t.dataset.k,v=t.dataset.v||'',el=document.getElementById('cf_'+k);if(el){if(k==='care'||k==='salesPitch'||k==='features'||k==='fabricGuide'){el.value=v;}else{const cur=String(el.value||'').split(/[،,]/).map(function(x){return x.trim();}).filter(Boolean);if(cur.indexOf(v)<0)cur.push(v);el.value=cur.join('، ');}t.classList.add('used');}}
   else if(a==='revfilter'){S.rev.filter=t.dataset.v||'pending';render();}
+  else if(a==='revhelp'){S.rev.hideHelp=true;render();}
   else if(a==='revreload'){S.rev.loaded=false;S.rev.items=[];render();}
   else if(a==='revok'){revSet(t.dataset.k,'ok');}
   else if(a==='revno'){revSet(t.dataset.k,'no');}
@@ -2768,6 +2808,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='savewa'){saveWa();}
   else if(a==='sharewa'){downloadShare();}
   else if(a==='sharedl'){downloadShare();}
+  else if(a==='sharenative'){nativeShare();}
   else if(a==='shareclose'){closeShare();}
   else if(a==='chatsend'){chatSend();}
   else if(a==='chatolder'){chatOlder();}
@@ -3555,6 +3596,10 @@ function canvasFor(w,h){
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
   return cv;
 }
+function encData(cv,q){
+  try{ const w=cv.toDataURL('image/webp',q); if(/^data:image\/webp;/.test(w)) return w; }catch(e){}
+  return cv.toDataURL('image/jpeg',q);
+}
 function encodeCanvas(cv,spec){
   const sc=Math.min(1,spec.max/Math.max(cv.width,cv.height));
   let out=cv;
@@ -3562,14 +3607,14 @@ function encodeCanvas(cv,spec){
     const n=canvasFor(Math.round(cv.width*sc),Math.round(cv.height*sc));
     n.getContext('2d').drawImage(cv,0,0,n.width,n.height); out=n;
   }
-  let q=spec.q, data=out.toDataURL('image/jpeg',q), guard=0;
+  let q=spec.q, data=encData(out,q), guard=0;
   while(data.length*0.75>spec.target&&guard<7){
     if(q>0.45){q-=0.12;}
     else{
       const n=canvasFor(Math.round(out.width*0.82),Math.round(out.height*0.82));
       n.getContext('2d').drawImage(out,0,0,n.width,n.height); out=n; q=0.6;
     }
-    data=out.toDataURL('image/jpeg',q); guard++;
+    data=encData(out,q); guard++;
   }
   return data;
 }
@@ -4255,13 +4300,50 @@ async function productPoster(p){
   ctx.textAlign='center';
   ctx.fillText('Medical Store · كتالوج السكرابس',W/2,H-70);
   ctx.fillText(location.origin+location.pathname,W/2,H-34);
-  return new Promise(function(res,rej){ cv.toBlob(function(b){ b?res(b):rej(new Error('canvas')); },'image/png',0.95); });
+  return new Promise(function(res,rej){
+    /* webp أخف بكتير من png وواتساب بيقبلها. لو المتصفح مش بيعرف يعمل webp
+       بيرجّع png، فبنعمل jpeg بدالها بدل ما نبعت صورة تقيلة */
+    cv.toBlob(function(b){
+      if(b&&b.type==='image/webp'){ res(b); return; }
+      cv.toBlob(function(j){ j?res(j):rej(new Error('canvas')); },'image/jpeg',0.9);
+    },'image/webp',0.82);
+  });
+}
+/* اللينك اللي بيتبعت لازم يفتح لأي حد: الصنف المنشور بلينكه، والمسودة بلينك الزباين */
+function shareLinkFor(p){
+  if(p&&p.id&&isPublished(p)) return location.origin+location.pathname+'#/p/'+p.id;
+  return customerLink();
 }
 function shareText(p){
   const name=(val(p,'nameAr')||val(p,'nameEn')||'صنف').replace(/[،,\s]+$/,'');
   const pr=priceNum(p);
-  const link=location.origin+location.pathname+'#/p/'+p.id;
-  return name+(pr.raw?('، '+pr.raw+' جنيه'):'')+'\n'+link;
+  const bits=[name];
+  if(pr.raw) bits.push(pr.raw+' جنيه');
+  const cols=String(val(p,'colours')||'').split('،').map(function(x){return x.trim();}).filter(Boolean);
+  const szs=String(val(p,'sizes')||'').split('،').map(function(x){return x.trim();}).filter(Boolean);
+  if(cols.length) bits.push('ألوان: '+cols.join('، '));
+  if(szs.length) bits.push('مقاسات: '+szs.join('، '));
+  return bits.join(' · ')+'\n'+shareLinkFor(p);
+}
+function shareFileName(blob,pid){
+  const ext=(blob&&blob.type==='image/webp')?'webp':((blob&&blob.type==='image/jpeg')?'jpg':'png');
+  return 'product-'+String(pid||'image')+'.'+ext;
+}
+async function nativeShare(){
+  const sh=S.share; if(!sh) return;
+  const p=S.products.find(function(x){return x.id===sh.pid;})||{};
+  const text=shareText(p), url=shareLinkFor(p);
+  try{
+    if(sh.blob&&typeof File!=='undefined'&&navigator.canShare){
+      try{
+        const f=new File([sh.blob],shareFileName(sh.blob,sh.pid),{type:sh.blob.type||'image/jpeg'});
+        if(navigator.canShare({files:[f]})){ await navigator.share({files:[f],text:text,url:url}); return; }
+      }catch(e){}
+    }
+    if(navigator.share){ await navigator.share({text:text,url:url}); return; }
+  }catch(e){ if(e&&(e.name==='AbortError'||e.name==='NotAllowedError')) return; }
+  try{ await navigator.clipboard.writeText(text); toast('اتنسخ الكلام واللينك'); }
+  catch(e){ toast('المتصفح ده مش بيدعم المشاركة، انسخ اللينك من تحت'); }
 }
 async function shareProduct(p){
   if(!p) return;
@@ -4278,8 +4360,10 @@ function shareSheet(){
   if(!sh||!sh.url) return '';
   const p=S.products.find(function(x){return x.id===sh.pid;});
   const wa='https://wa.me/?text='+encodeURIComponent(shareText(p||{}));
-  const acts='<button class="btn wide" data-a="sharedl">حمّل الصورة</button>'+
-    '<div class="shhint">نزّل الصورة الأول، وبعد كده افتح واتساب وابعتها.</div>'+
+  const canNative=(typeof navigator!=='undefined'&&!!navigator.share);
+  const acts=(canNative?'<button class="btn wide" data-a="sharenative">شارك</button>':'')+
+    '<button class="btn '+(canNative?'ghost ':'')+'wide" data-a="sharedl">حمّل الصورة</button>'+
+    '<div class="shhint">'+(canNative?'«شارك» بتفتح قائمة الموبايل، والصورة بتروح مع الكلام واللينك.':'نزّل الصورة الأول، وبعد كده افتح واتساب وابعتها.')+'</div>'+
     '<a class="btn ghost wide" href="'+wa+'" target="_blank" rel="noopener">افتح واتساب</a>';
   return '<div class="shback" data-a="shareclose"></div>'+
     '<div class="shsheet">'+
@@ -4297,7 +4381,7 @@ function downloadShare(){
   try{
     const a=document.createElement('a');
     a.href=sh.url;
-    a.download='product-'+String(sh.pid||'image')+'.png';
+    a.download=shareFileName(sh.blob,sh.pid);
     document.body.appendChild(a); a.click(); a.remove();
     toast('اتحمّلت الصورة');
   }catch(e){ toast('مش قادر أنزّل الصورة'); }
@@ -4582,6 +4666,10 @@ function viewComplete(){
   h+='<div class="card pad"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:700;font-size:15px">'+full+' من '+total+' كامل</div><div class="csc">'+(total-full)+' ناقص</div></div>'+
      '<div class="cbar '+(full*2<total?'low':(full<total?'mid':''))+'"><i style="width:'+Math.round(total?full*100/total:0)+'%"></i></div>'+
      '<div class="mini" style="margin-top:8px">الخانات اللي بنحسبها: '+COMP_FIELDS.length+' خانة لكل صنف. دوس على أي صنف تفتح خاناته وتكتب فيها على طول.</div></div>';
+  const trashN=S.products.filter(function(p){return p.deleted;}).length;
+  if(trashN) h+='<div class="card pad" style="margin-bottom:10px;display:flex;gap:10px;align-items:center">'+
+     '<div style="flex:1;font-size:12.5px;line-height:1.5">فيه '+trashN+' صنف في سلة المحذوفات، مش محسوب في الرقم اللي فوق. تقدر ترجّعه من هناك.</div>'+
+     '<button class="btn ghost sm" data-a="go" data-r="trash">السلة</button></div>';
   h+='<div class="chips">'+
      [['all','الكل'],['miss','ناقص'],['done','كامل']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="compfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
      '</div>';
@@ -4707,6 +4795,7 @@ function viewReview(){
   let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع">→</button><div style="flex:1"><h1>مراجعة التغييرات</h1><div class="sub">'+pend+' تغيير مستني مراجعة</div></div><button class="btn ghost sm" data-a="revreload" aria-label="تحديث">تحديث</button></div></div>';
   h+='<div class="wrap">';
   if(S.rev.busy){h+='<div class="card pad"><div class="mini">بجيب التغييرات من كل الأصناف… استنى شوية.</div><div class="cbar"><i style="width:40%"></i></div></div>';}
+  else if(!S.rev.hideHelp) h+='<div class="card pad" style="margin-bottom:10px"><div class="mini" style="line-height:1.6">كل سطر هنا تعديل حصل على صنف: الخانة، وقيمتها قبل وبعد. الموافقة أو الرفض بيتسجلوا في سجل المراجعة، ومش بيغيّروا الصنف نفسه. <button class="btn ghost sm" data-a="revhelp" style="margin-top:6px">تمام، خبّي الشرح</button></div></div>';
   h+='<div class="chips">'+
     [['pending','مستني مراجعة ('+pend+')'],['ok','موافق ('+okN+')'],['no','مرفوض ('+noN+')'],['all','الكل ('+items.length+')']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="revfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
     '</div>';
