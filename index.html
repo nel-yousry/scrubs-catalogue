@@ -144,12 +144,13 @@ a{color:#0f6d68}
 .tabs button{flex:1;border:0;background:none;font:inherit;font-size:11.5px;color:#8b979e;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
 .tabs button.on{color:#0f4c5c;font-weight:700}
 .tabs .ico{width:21px;height:21px;display:block}
-.donebar{position:fixed;inset-inline:0;bottom:0;z-index:80;display:none;justify-content:flex-end;gap:8px;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(0,0,0,.10),rgba(0,0,0,0))}
+.donebar{position:fixed;inset-inline:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:80;display:none;justify-content:flex-end;padding:0 14px 6px;pointer-events:none}
 .donebar.on{display:flex}
-.donebar button{border:0;background:#0f4c5c;color:#fff;font:inherit;font-weight:700;font-size:14px;border-radius:12px;padding:10px 22px;box-shadow:0 8px 22px -10px #000}
+.donebar button{pointer-events:auto;border:0;background:#0f4c5c;color:#fff;font:inherit;font-weight:700;font-size:14px;border-radius:12px;padding:10px 22px;box-shadow:0 8px 22px -10px #000}
 .sk{cursor:default}
 .sk .skimg{height:170px;border-radius:12px;background:linear-gradient(100deg,#eceae4 30%,#f6f4ef 50%,#eceae4 70%);background-size:220% 100%;animation:skm 1.2s linear infinite}
 .sk .skl{height:12px;border-radius:6px;margin:9px 0;background:linear-gradient(100deg,#eceae4 30%,#f6f4ef 50%,#eceae4 70%);background-size:220% 100%;animation:skm 1.2s linear infinite}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sk .w70{width:70%}.sk .w40{width:40%}.sk .w55{width:55%}
 @keyframes skm{0%{background-position:120% 0}100%{background-position:-20% 0}}
 .toast{position:fixed;inset-inline:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;background:#16323c;color:#fff;border-radius:13px;padding:11px 14px;font-size:13.5px;text-align:center;box-shadow:0 10px 30px -12px #000;opacity:0;transform:translateY(8px);transition:.22s;pointer-events:none}
@@ -4681,7 +4682,7 @@ function viewComplete(){
     h+='<div class="crow" data-a="compopen" data-id="'+p.id+'">'+
        (big?'<img class="cth" src="'+esc(big)+'" alt="" loading="lazy">':'<div class="cth"></div>')+
        '<div class="cn"><h3>'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+'</h3>'+
-       '<span class="mini">'+esc(compBrand(p)||'بدون ماركة')+(miss.length?' · ناقص: '+esc(miss.slice(0,3).map(function(f){return f.l;}).join('، '))+(miss.length>3?' +'+(miss.length-3):''):' · كل الخانات مليانة')+'</span>'+
+       '<span class="mini clamp2">'+esc(compBrand(p)||'بدون ماركة')+(miss.length?' · ناقص: '+esc(miss.slice(0,3).map(function(f){return f.l;}).join('، '))+(miss.length>3?' +'+(miss.length-3):''):' · كل الخانات مليانة')+'</span>'+
        '<div class="cbar '+(s*2<COMP_FIELDS.length?'low':(s<COMP_FIELDS.length?'mid':''))+'"><i style="width:'+Math.round(s*100/COMP_FIELDS.length)+'%"></i></div></div>'+
        '<div class="csc">'+s+'/'+COMP_FIELDS.length+'</div></div>';
     if(open) h+='<div style="padding:0 12px 12px">'+compEditor(p)+'</div>';
