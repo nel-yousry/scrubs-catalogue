@@ -4548,7 +4548,7 @@ function compField(p,f){
     if(sg.list) h+=sg.list.map(function(x){return '<button type="button" data-a="compsug" data-k="'+f.k+'" data-v="'+esc(x)+'">'+esc(x)+'</button>';}).join('');
     else h+='<button type="button" data-a="compsug" data-k="'+f.k+'" data-v="'+esc(sg.text)+'">استخدم الصياغة دي</button>';
     h+='</div></div>';
-  } else if(miss){
+  } else if(miss&&(f.k==='sizes'||f.k==='colours'||f.k==='care')){
     const b=compBrand(p);
     h+='<div class="src" style="font-size:11px;color:#8a6d00;margin-top:5px">'+
       (b?(BRAND_SUG[b]?'الموقع الرسمي لـ '+esc(b)+' مش بينشر القيمة دي، فمفيش اقتراح. اكتبها بنفسك.':'مفيش مصدر رسمي لماركة '+esc(b)+' (الموقع الرسمي مش بيغطي الخانة دي). اكتبها بنفسك.'):'الصنف من غير ماركة، فمفيش مصدر نرجع له.')+
