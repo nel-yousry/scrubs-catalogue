@@ -1017,8 +1017,8 @@ function render(){
   else if(S.route.name==='stock') body=canEdit()?viewStock():viewList();
   else if(S.route.name==='trash') body=canEdit()?viewTrash():viewList();
   else if(S.route.name==='sizes') body=canEdit()?viewSizes():viewList();
-  else if(S.route.name==='complete') body=canEdit()?viewComplete():viewList();
-  else if(S.route.name==='review') body=canEdit()?viewReview():viewList();
+  else if(S.route.name==='complete') body=viewComplete();
+  else if(S.route.name==='review') body=viewReview();
   else if(S.route.name==='help') body=viewSetHelp();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
