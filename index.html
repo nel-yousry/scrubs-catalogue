@@ -1116,6 +1116,7 @@ function filtered(){
   const q=searchNorm(S.filter.q);
   return S.products.filter(p=>{
     if(p.deleted) return false;
+    if(!visibleProduct(p)) return false;
     const v=p.v||{};
     if(S.filter.brand&&v.brand!==S.filter.brand) return false;
     if(S.filter.gender&&v.gender!==S.filter.gender) return false;
@@ -1231,6 +1232,9 @@ function storeWa(){
   const raw=String((S.storeExists&&S.store&&S.store.waPhone)||'').replace(/[^0-9]/g,'');
   return raw;
 }
+/* الأصناف اللي لسه من غير اسم مش بتظهر للزائر، وبتفضل ظاهرة لأي حد داخل بحساب */
+function namedProduct(p){ return !!(val(p,'nameAr')||val(p,'nameEn')); }
+function visibleProduct(p){ return !!S.user || namedProduct(p); }
 function stockOf(p){
   const v=p&&p.stock;
   return (typeof v==='number'&&isFinite(v))?v:null;
@@ -1528,7 +1532,7 @@ function viewReorder(){
 
 function viewList(){
   if(S.reorder) return viewReorder();
-  const live=S.products.filter(function(x){return !x.deleted;});
+  const live=S.products.filter(function(x){return !x.deleted&&visibleProduct(x);});
   const ps=sortProducts(filtered().filter(p=>String(p.cat||'')!=='stethoscopes'));
   const brands=[...new Set(live.map(p=>val(p,'brand')).filter(Boolean))];
   const genders=[...new Set(S.products.map(p=>val(p,'gender')).filter(Boolean))];
