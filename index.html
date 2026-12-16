@@ -4396,6 +4396,19 @@ window.addEventListener('hashchange',()=>{
   S.route=r; render();
 });
 
+/* لو تهيئة فايربيز علّقت لأي سبب، منسيبش الشاشة على «لحظة…» للأبد:
+   بنفتح الكتالوج للزائر بعد ١٢ ثانية وبنقول له إنه يقدر يدوس دخول تاني */
+setTimeout(function(){
+  try{
+    if(S.booting&&!S.user){
+      S.booting=false;S.retrying=false;
+      S.guest=true;S.authorized=true;
+      subscribeAll();
+      render();
+      toast('التحميل اتأخر، فتحنا الكتالوج من غير تسجيل. دوس «دخول» لو عايز حسابك.',7000);
+    }
+  }catch(e){}
+},12000);
 function maybeBoot(){
   if(S.cfg&&!S.app){
     try{boot();}catch(e){toast('إعدادات Firebase مش مظبوطة');}
