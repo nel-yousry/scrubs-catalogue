@@ -449,6 +449,41 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .cprev img{width:100%;border-radius:8px;display:block}
 .cprevx{position:absolute;top:-6px;inset-inline-end:-6px;border:0;background:#111;color:#fff;border-radius:50%;width:22px;height:22px;line-height:20px;font-size:14px;cursor:pointer}
 .ccount{max-width:760px;margin:2px auto 0;text-align:left;font-size:11px;color:var(--muted);min-height:14px}
+/* شاشة البيانات الناقصة + المراجعة */
+.crow{display:flex;gap:10px;align-items:center;padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.crow:last-child{border-bottom:0}
+.crow .cth{width:46px;height:46px;border-radius:11px;object-fit:cover;background:#eceae4;flex:0 0 auto}
+.crow .cn{flex:1;min-width:0}
+.crow .cn h3{font-size:13.5px;margin:0 0 2px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow .cn .mini{font-size:11.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbar{height:6px;border-radius:99px;background:#eceae4;overflow:hidden;margin-top:6px}
+.cbar i{display:block;height:100%;background:#0f4c5c}
+.cbar.low i{background:#c0392b}
+.cbar.mid i{background:#d68910}
+.csc{font-size:12px;font-weight:700;color:#0f4c5c;white-space:nowrap}
+.cgrp{margin-top:14px}
+.cgrp .gh{font-size:12.5px;font-weight:700;color:#0f4c5c;border-bottom:1px solid var(--line);padding-bottom:4px}
+.cfld{margin-top:10px}
+.cfld>label{display:block;font-size:12px;color:#6b7a82;margin-bottom:4px}
+.cfld input,.cfld textarea,.cfld select{width:100%;border:1px solid #ddd7cc;background:#fff;color:#233;border-radius:10px;padding:9px;font-size:13.5px;font-family:inherit}
+.cfld textarea{min-height:72px;line-height:1.6}
+.cfld.miss input,.cfld.miss textarea,.cfld.miss select{border-color:#e0a800;background:#fffdf4}
+.sug{margin-top:7px;border:1px dashed #cfe0e4;border-radius:10px;padding:8px;background:#fbfefe}
+.sug .src{font-size:11px;color:#6b7a82;margin-bottom:6px;line-height:1.5}
+.sugchips{display:flex;flex-wrap:wrap;gap:5px}
+.sugchips button{font-size:12px;padding:5px 10px;border-radius:99px;border:1px solid #cfe0e4;background:#f2fafb;color:#0f4c5c;font-family:inherit}
+.sugchips button.used{background:#0f4c5c;color:#fff;border-color:#0f4c5c}
+.dtab{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.dtab th,.dtab td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right;vertical-align:top}
+.dtab th{font-size:11.5px;color:#6b7a82;font-weight:700}
+.dtab td.old{color:#a33}
+.dtab td.new{color:#137a3a}
+.revact{display:flex;gap:8px;margin-top:10px}
+.revact .btn{flex:1}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:#6b7a82}
+.pill.ok{background:#e8f6ec;color:#137a3a;border-color:#bfe3c8}
+.pill.no{background:#fdecea;color:#a33;border-color:#f3c6c0}
+.pill.wait{background:#fff7e0;color:#8a6d00;border-color:#f0dfa8}
 </style>
 <script type="importmap">
 {"imports":{
@@ -497,6 +532,7 @@ const S={
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
  chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'', audit:[], auditFor:'', sizes:{}, sizeBrand:'', sheet:null,
+ comp:{open:'',filter:'all'}, rev:{items:[],loaded:false,busy:false,filter:'pending',dec:{},err:''},
 };
 const THEME_KEY='scrubs-theme';
 const COLLANG_KEY='scrubs-colourlang';
@@ -915,7 +951,7 @@ function render(){
   if(S.blocked||S.accessLost){app.innerHTML=viewBlocked();return;}
   if(S.needVerify){app.innerHTML=viewVerify();return;}
   if(!S.authorized){app.innerHTML=S.offlineErr?viewOffline():viewNoAccess();return;}
-  if(S.guest&&['settings','fields','members','guide','account','catalogue','data','theme','help','chat'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
+  if(S.guest&&['settings','fields','members','guide','account','catalogue','data','theme','help','chat','complete','review'].indexOf(S.route.name)>=0) S.route={name:'list',id:null};
   /* customer link: catalogue and product pages only, nothing internal */
   if(S.cust&&['list','product','care','bank'].indexOf(S.route.name)<0) S.route={name:'list',id:null};
   /* صفحة «التعامل مع العميل» داخلية: محتاجة تسجيل دخول */
@@ -935,6 +971,8 @@ function render(){
   else if(S.route.name==='stock') body=canEdit()?viewStock():viewList();
   else if(S.route.name==='trash') body=canEdit()?viewTrash():viewList();
   else if(S.route.name==='sizes') body=canEdit()?viewSizes():viewList();
+  else if(S.route.name==='complete') body=canEdit()?viewComplete():viewList();
+  else if(S.route.name==='review') body=canEdit()?viewReview():viewList();
   else if(S.route.name==='help') body=viewSetHelp();
   else if(S.route.name==='guide') body=viewGuide();
   else if(S.route.name==='client') body=viewClient();
@@ -950,7 +988,7 @@ function render(){
 function tabs(){
   if(S.cust) return '';
   const r=S.route.name;
-  const on=n=>r===n||(n==='list'&&r==='product')||(n==='settings'&&['account','catalogue','data','theme','help','fields','members'].indexOf(r)>=0)?'on':'';
+  const on=n=>r===n||(n==='list'&&r==='product')||(n==='settings'&&['account','catalogue','data','theme','help','fields','members','sizes','stock','trash','complete','review'].indexOf(r)>=0)?'on':'';
   const I=(d)=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
   return '<div class="tabs">'+
    '<button data-a="go" data-r="list" class="'+on('list')+'">'+I('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')+'الكتالوج</button>'+
@@ -2148,6 +2186,8 @@ function viewSettings(){
     h+=sLink(ICO_TAG,'المخزون','اللي خلص · اللي محتاج إدخال كمية','stock');
     h+=sLink(ICO_BOOK,'سلة المحذوفات','أصناف متمسوحة تقدر ترجّعها','trash');
     h+=sLink(ICO_FIELDS,'دليل المقاسات','مقاسات كل ماركة اللي بتظهر للزبون','sizes');
+    h+=sLink(ICO_FIELDS,'البيانات الناقصة','درجة اكتمال كل صنف · املأ الخانات الفاضية في مكان واحد','complete');
+    h+=sLink(ICO_BOOK,'مراجعة التغييرات','كل تعديل وموافقة أو رفض في قايمة واحدة','review');
   }
   if(canEdit()&&!S.cust){
     h+='</div><div class="subhead">لينك الزباين</div><div class="card pad">'+
@@ -2704,6 +2744,15 @@ document.addEventListener('click',async ev=>{
       }).catch(function(){ toast('مش قادر أغيّر الحالة'); });
     }
   }
+  else if(a==='compfilter'){S.comp.filter=t.dataset.v||'all';render();}
+  else if(a==='compopen'){const id=t.dataset.id||'';S.comp.open=(S.comp.open===id?'':id);render();}
+  else if(a==='compclose'){S.comp.open='';render();}
+  else if(a==='compsave'){compSave(t.dataset.id);}
+  else if(a==='compsug'){const k=t.dataset.k,v=t.dataset.v||'',el=document.getElementById('cf_'+k);if(el){if(k==='care'||k==='salesPitch'||k==='features'||k==='fabricGuide'){el.value=v;}else{const cur=String(el.value||'').split(/[،,]/).map(function(x){return x.trim();}).filter(Boolean);if(cur.indexOf(v)<0)cur.push(v);el.value=cur.join('، ');}t.classList.add('used');}}
+  else if(a==='revfilter'){S.rev.filter=t.dataset.v||'pending';render();}
+  else if(a==='revreload'){S.rev.loaded=false;S.rev.items=[];render();}
+  else if(a==='revok'){revSet(t.dataset.k,'ok');}
+  else if(a==='revno'){revSet(t.dataset.k,'no');}
   else if(a==='stocksave'){const el=document.getElementById('stockin');setStock(S.route.id,(el&&el.value)||0,'');}
   else if(a==='stockzero'){setStock(S.route.id,0,'خلص');}
   else if(a==='costsave'){const el=document.getElementById('costin');saveCost(S.route.id,(el&&el.value)||0);}
@@ -4389,6 +4438,284 @@ document.addEventListener('input',function(ev){
   }
 });
 
+/* ================= شاشة البيانات الناقصة ================= */
+const COMP_FIELDS=[
+ {k:'nameEn',l:'الاسم بالإنجليزي',g:'أساسي',t:'text'},
+ {k:'model',l:'رقم الموديل',g:'أساسي',t:'text'},
+ {k:'pocket',l:'نوع الجيب',g:'أساسي',t:'choice'},
+ {k:'sizes',l:'المقاسات',g:'مواصفات',t:'list'},
+ {k:'colours',l:'الألوان',g:'مواصفات',t:'list'},
+ {k:'fabric',l:'تركيبة القماش',g:'مواصفات',t:'text'},
+ {k:'salesPitch',l:'شرح مبسط للعميل',g:'نصوص',t:'long'},
+ {k:'features',l:'المميزات ووصف المنتج',g:'نصوص',t:'long'},
+ {k:'care',l:'العناية بالغسيل',g:'نصوص',t:'long'},
+ {k:'fabricGuide',l:'دليل الخامة التفصيلي',g:'نصوص',t:'long'}
+];
+const COMP_LABEL={}; COMP_FIELDS.forEach(function(f){COMP_LABEL[f.k]=f.l;});
+const SUG_DAY='16 ديسمبر 2026';
+/* اقتراحات من مواقع الماركات الرسمية بس. مفيش مصدر = الخانة تفضل فاضية ومكتوب ليه. */
+const BRAND_SUG={
+ 'رويال':{
+   sizes:['XS','S','M','L','XL','2XL','3XL'],
+   sizesSrc:'royalscrubs.com · صفحات منتجات رويال (8001 و8002)',
+   sizesNote:'دي درجات المقاس اللي رويال بتنزلها في منتجاتها، مش مقاسات الصنف ده بالتحديد. اختار اللي بتوفره.',
+   colours:['Black','Navy Blue','Burgundy','Charcoal','Dark Harbor','Eggplant','Forest Green','Moss','Olive','Royal Blue','Caribbean Blue','Ceil Blue','Wine','True Navy','Silver','Gray','Rust','Honey','Teal Blue','Sky Blue','Baby Blue','Aqua','Coral','Pewter','Red','Yellow','Turquoise','Brown','Green','Heather Gray'],
+   coloursSrc:'royalscrubs.com · ألوان ماركة رويال الرسمية',
+   coloursNote:'قايمة ألوان الماركة الرسمية، مش ألوان الصنف ده بالتحديد.',
+   careAr:'يُغسل بماء بارد مع قلب القطعة على الداخل، ويُجفف في المجفف على حرارة منخفضة.',
+   careRaw:'Wash cold inside-out, tumble dry low to keep it looking and feeling its best.',
+   careSrc:'royalscrubs.com · وصف المنتج الرسمي',
+   careNote:'دي ترجمة للنص الرسمي المنشور بالإنجليزي على موقع رويال.'
+ },
+ 'شروكي':{
+   sizes:['XS','S','M','L','XL','2XL','3XL','4XL','5XL'],
+   sizesSrc:'cherokeeuniforms.com/pages/size-chart',
+   sizesNote:'درجات المقاس الرسمية لشروكي (الجدول الرسمي بيبدأ من XXS وينتهي 5XL). اختار اللي بتوفره.',
+   colours:['Black','Navy','Caribbean Blue','Ciel Blue','Eggplant','Wine','Hunter','True Coral'],
+   coloursSrc:'cherokeeuniforms.com · ألوان ماركة شروكي الرسمية',
+   coloursNote:'ألوان الماركة الرسمية من صفحاتها، مش ألوان الصنف ده بالتحديد.',
+   careAr:'يُغسل بماء بارد أو فاتر مع ألوان متشابهة، ويُجفف على حرارة منخفضة، وبدون كلور. يُفضل قلب القطعة على الداخل قبل الغسيل.',
+   careRaw:'Machine wash cold or warm with like colors. Tumble dry low. Do not bleach. Turn garments inside out before washing.',
+   careSrc:'cherokeeuniforms.com · صفحة العناية الرسمية (خط Achieve)',
+   careNote:'النص الرسمي منشور على صفحة خط Achieve. راجعه لو الصنف من خط تاني.'
+ },
+ 'هيلنج هاند':{
+   sizes:['XS','S','M','L','XL','2XL','3XL'],
+   sizesSrc:'healinghandsscrubs.com · جدول المقاسات الرسمي (Women)',
+   sizesNote:'الجدول الرسمي بيبدأ XXS وينتهي 5XL. اختار اللي بتوفره في الصنف ده.',
+   colours:['Black','Navy','Caribbean','Ceil','Pewter','Wine','Rustic Picante','Berry Crush'],
+   coloursSrc:'healinghandsscrubs.com · ألوان الماركة الرسمية',
+   coloursNote:'ألوان الماركة الرسمية من صفحاتها، مش ألوان الصنف ده بالتحديد.'
+ },
+ 'وندر وينك':{
+   sizes:['XS','S','M','L','XL','2XL','3XL'],
+   sizesSrc:'winkscrubs.com · جدول Size & Fit الرسمي',
+   sizesNote:'الجدول الرسمي فيه من XXS لحد 5XL. اختار اللي بتوفره في الصنف ده.',
+   colours:['Black','Bahama Breeze','Burgundy','Carnation','Coastal Blue','Navy','Pewter','Royal'],
+   coloursSrc:'winkscrubs.com · ألوان ماركة Wink الرسمية',
+   coloursNote:'ألوان الماركة الرسمية من صفحاتها، مش ألوان الصنف ده بالتحديد.',
+   careAr:'يُغسل بماء بارد مع ألوان متشابهة على برنامج لطيف، ويُجفف على حرارة منخفضة ويُخرج من المجفف فورًا. كي بحرارة منخفضة لو احتاج. ممنوع الكلور والمواد القوية.',
+   careRaw:'Machine wash cold with like colors on gentle. Tumble dry on low. Promptly remove from dryer. Cool iron if needed. Avoid using bleach or harsh chemicals.',
+   careSrc:'winkscrubs.com · صفحة المنتج الرسمية',
+   careNote:'دي ترجمة للنص الرسمي المنشور على موقع Wink.'
+ },
+ 'لاندو':{
+   sizes:['XS','S','M','L','XL','2XL','3XL'],
+   sizesSrc:'landau.com/size-charts',
+   sizesNote:'الجدول الرسمي بيبدأ XXS وينتهي 5X. اختار اللي بتوفره.',
+   careAr:'يُغسل بماء بارد مع ألوان متشابهة. بدون كلور. يُجفف على حرارة منخفضة. كي بحرارة منخفضة لو احتاج.',
+   careRaw:'Machine wash cold with similar colors. Do not bleach. Tumble dry low. Cool iron if needed.',
+   careSrc:'landau.com · صفحة المنتج الرسمية',
+   careNote:'دي ترجمة للنص الرسمي المنشور على موقع لاندو.'
+ },
+ 'ميديكو':{
+   sizes:['XS','S','M','L','XL'],
+   sizesSrc:'medicowear.org · جداول المقاسات الرسمية',
+   sizesNote:'جداول ميديكو الرسمية بتقف عند XL. اختار اللي بتوفره.',
+   careAr:'اقلب القطعة على الداخل، غسيل بارد بس ومع ألوان متشابهة. ممنوع الكي المباشر، بخار خفيف لو لازم وابعد عن الطبعة. استخدمها بحرص وابعدها عن الأسطح الخشنة لتقليل الوبر.',
+   careRaw:'Turn garment inside out, cold wash only and wash with similar colors. Do not iron directly, light steam only if required and avoid on prints. Wear with care and avoid rubbing into hard surfaces to control pilling issues.',
+   careSrc:'medicowear.org · صفحة المنتج الرسمية',
+   careNote:'دي ترجمة للنص الرسمي المنشور على موقع ميديكو.'
+ },
+ 'سكرابرز':{
+   sizes:['XS','S','M','L','XL','XXL'],
+   sizesSrc:'scrubberz.shop/pages/size-chart',
+   sizesNote:'الجدول الرسمي لسكرابرز من XS لـ XXL. اختار اللي بتوفره.'
+ }
+};
+function compScore(p){let n=0;COMP_FIELDS.forEach(function(f){if(String(val(p,f.k)||'').trim())n++;});return n;}
+function compMissing(p){return COMP_FIELDS.filter(function(f){return !String(val(p,f.k)||'').trim();});}
+function compBrand(p){return String(val(p,'brand')||'').trim();}
+function compSugFor(p,k){const b=BRAND_SUG[compBrand(p)];if(!b)return null;
+  if(k==='sizes'&&b.sizes)return {list:b.sizes,src:b.sizesSrc,note:b.sizesNote};
+  if(k==='colours'&&b.colours)return {list:b.colours,src:b.coloursSrc,note:b.coloursNote};
+  if(k==='care'&&b.careAr)return {text:b.careAr,raw:b.careRaw,src:b.careSrc,note:b.careNote};
+  return null;}
+function compField(p,f){
+  const v=String(val(p,f.k)||'');
+  const miss=!v.trim();
+  let inp='';
+  if(f.t==='long') inp='<textarea id="cf_'+f.k+'" placeholder="اكتب هنا…">'+esc(v)+'</textarea>';
+  else if(f.t==='choice'){
+    const opts=['','جيب أمامي','جيب خلفي','جيب جانبي','جيب أمامي + جانبي','جيوب متعددة','بدون جيوب'];
+    inp='<select id="cf_'+f.k+'">'+opts.map(function(o){return '<option value="'+esc(o)+'"'+(o===v?' selected':'')+'>'+esc(o||'اختار…')+'</option>';}).join('')+'</select>';
+  }
+  else inp='<input id="cf_'+f.k+'" value="'+esc(v)+'" '+(f.t==='list'?'placeholder="افصل بينهم بفاصلة ، "':'')+' autocomplete="off">';
+  let h='<div class="cfld'+(miss?' miss':'')+'"><label>'+esc(f.l)+(miss?' · فاضية':'')+'</label>'+inp;
+  const sg=compSugFor(p,f.k);
+  if(sg){
+    h+='<div class="sug"><div class="src">المصدر: '+esc(sg.src)+' · '+SUG_DAY+(sg.note?'<br>'+esc(sg.note):'')+(sg.raw?'<br><span dir="ltr" style="font-size:10.5px">'+esc(sg.raw)+'</span>':'')+'</div><div class="sugchips">';
+    if(sg.list) h+=sg.list.map(function(x){return '<button type="button" data-a="compsug" data-k="'+f.k+'" data-v="'+esc(x)+'">'+esc(x)+'</button>';}).join('');
+    else h+='<button type="button" data-a="compsug" data-k="'+f.k+'" data-v="'+esc(sg.text)+'">استخدم الصياغة دي</button>';
+    h+='</div></div>';
+  } else if(miss){
+    const b=compBrand(p);
+    h+='<div class="src" style="font-size:11px;color:#8a6d00;margin-top:5px">'+
+      (b?(BRAND_SUG[b]?'الموقع الرسمي لـ '+esc(b)+' مش بينشر القيمة دي، فمفيش اقتراح. اكتبها بنفسك.':'مفيش مصدر رسمي لماركة '+esc(b)+' (الموقع الرسمي مش بيغطي الخانة دي). اكتبها بنفسك.'):'الصنف من غير ماركة، فمفيش مصدر نرجع له.')+
+      '</div>';
+  }
+  return h+'</div>';
+}
+function compEditor(p){
+  const groups=['أساسي','مواصفات','نصوص'];
+  let h='<div class="card pad" style="margin:0 0 14px">';
+  h+='<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-weight:700">'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+'</div><button class="btn ghost sm" data-a="compclose">إغلاق</button></div>';
+  groups.forEach(function(g){
+    const fs=COMP_FIELDS.filter(function(f){return f.g===g;});
+    h+='<div class="cgrp"><div class="gh">'+g+'</div>'+fs.map(function(f){return compField(p,f);}).join('')+'</div>';
+  });
+  h+='<div style="height:12px"></div><button class="btn wide" data-a="compsave" data-id="'+p.id+'">حفظ التعديلات</button>';
+  h+='<div class="hint" style="text-align:center;margin-top:8px">بيتحفظ بس اللي غيّرته. باقي خانات الصنف زي ما هي.</div>';
+  return h+'</div>';
+}
+function viewComplete(){
+  const live=S.products.filter(function(p){return !p.deleted;});
+  const total=live.length;
+  const full=live.filter(function(p){return compScore(p)===COMP_FIELDS.length;}).length;
+  const rows=live.slice().sort(function(a,b){return compScore(a)-compScore(b)||String(val(a,'nameAr')||'').localeCompare(String(val(b,'nameAr')||''),'ar');});
+  const flt=S.comp.filter;
+  const shown=rows.filter(function(p){const s=compScore(p);return flt==='all'||(flt==='miss'&&s<COMP_FIELDS.length)||(flt==='done'&&s===COMP_FIELDS.length);});
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع">→</button><div style="flex:1"><h1>البيانات الناقصة</h1><div class="sub">'+full+' صنف كامل من '+total+'</div></div></div></div>';
+  h+='<div class="wrap">';
+  h+='<div class="card pad"><div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-weight:700;font-size:15px">'+full+' من '+total+' كامل</div><div class="csc">'+(total-full)+' ناقص</div></div>'+
+     '<div class="cbar '+(full*2<total?'low':(full<total?'mid':''))+'"><i style="width:'+Math.round(total?full*100/total:0)+'%"></i></div>'+
+     '<div class="mini" style="margin-top:8px">الخانات اللي بنحسبها: '+COMP_FIELDS.length+' خانة لكل صنف. دوس على أي صنف تفتح خاناته وتكتب فيها على طول.</div></div>';
+  h+='<div class="chips">'+
+     [['all','الكل'],['miss','ناقص'],['done','كامل']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="compfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
+     '</div>';
+  if(!shown.length){h+='<div class="empty">مفيش أصناف في الفلتر ده.</div>';}
+  shown.forEach(function(p){
+    const s=compScore(p), miss=compMissing(p), open=S.comp.open===p.id;
+    const big=(p.big&&p.big.u)?imgSrc(p.big.u):'';
+    h+='<div class="card" style="margin-bottom:10px;overflow:hidden">';
+    h+='<div class="crow" data-a="compopen" data-id="'+p.id+'">'+
+       (big?'<img class="cth" src="'+esc(big)+'" alt="" loading="lazy">':'<div class="cth"></div>')+
+       '<div class="cn"><h3>'+esc(val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم')+'</h3>'+
+       '<span class="mini">'+esc(compBrand(p)||'بدون ماركة')+(miss.length?' · ناقص: '+esc(miss.slice(0,3).map(function(f){return f.l;}).join('، '))+(miss.length>3?' +'+(miss.length-3):''):' · كل الخانات مليانة')+'</span>'+
+       '<div class="cbar '+(s*2<COMP_FIELDS.length?'low':(s<COMP_FIELDS.length?'mid':''))+'"><i style="width:'+Math.round(s*100/COMP_FIELDS.length)+'%"></i></div></div>'+
+       '<div class="csc">'+s+'/'+COMP_FIELDS.length+'</div></div>';
+    if(open) h+='<div style="padding:0 12px 12px">'+compEditor(p)+'</div>';
+    h+='</div>';
+  });
+  h+='</div>';
+  return h;
+}
+async function compSave(id){
+  const p=S.products.find(function(x){return x.id===id;});
+  if(!p){toast('الصنف مش موجود');return;}
+  const patch={},keys=[];
+  COMP_FIELDS.forEach(function(f){
+    const el=document.getElementById('cf_'+f.k); if(!el) return;
+    const nv=String(el.value||'').trim(), ov=String(val(p,f.k)||'').trim();
+    if(nv!==ov){patch[f.k]=nv;keys.push(f.k);}
+  });
+  if(!keys.length){toast('مفيش حاجة اتغيرت');return;}
+  try{
+    try{await setDoc(doc(collection(S.db,'products',id,'versions')),{at:Date.now(),v:Object.assign({},p.v||{}),big:p.big||null,small:p.small||null,order:p.order||0,by:(S.user&&S.user.email)||'',createdAt:serverTimestamp()});}catch(e){}
+    await setDoc(doc(S.db,'products',id),{v:patch,updatedAt:serverTimestamp(),by:S.user.email},{merge:true});
+    p.v=Object.assign({},p.v||{},patch);
+    logAudit(id,'استكمال بيانات من شاشة النواقص ('+keys.length+' خانة)');
+    toast('اتحفظ '+keys.length+' خانة');
+    render();
+  }catch(e){toast('مش قادر أحفظ: '+((e&&e.code)||'مش معروف'));}
+}
+
+/* ================= شاشة مراجعة التغييرات ================= */
+function revLabel(k){return COMP_LABEL[k]||({nameAr:'الاسم بالعربي',price:'السعر',published:'حالة النشر',brand:'الماركة',gender:'رجالي/حريمي'}[k])||k;}
+function diffV(a,b){
+  const keys={};Object.keys(a||{}).forEach(function(k){keys[k]=1;});Object.keys(b||{}).forEach(function(k){keys[k]=1;});
+  const out=[];
+  Object.keys(keys).forEach(function(k){
+    const x=String((a||{})[k]||'').trim(), y=String((b||{})[k]||'').trim();
+    if(x!==y) out.push({k:k,l:revLabel(k),a:x,b:y});
+  });
+  out.sort(function(x,y){return x.l.localeCompare(y.l,'ar');});
+  return out;
+}
+async function loadReview(){
+  if(S.rev.busy||!canEdit())return;
+  S.rev.busy=true;S.rev.err='';render();
+  try{
+    const rd=await getDoc(doc(S.db,'meta','review'));
+    S.rev.dec=(rd&&rd.exists()&&rd.data().items)||{};
+  }catch(e){S.rev.dec={};}
+  const items=[];
+  const prods=S.products.filter(function(p){return !p.deleted;});
+  try{
+    for(let i=0;i<prods.length;i+=6){
+      await Promise.all(prods.slice(i,i+6).map(async function(p){
+        try{
+          const snap=await getDocs(query(collection(S.db,'products',p.id,'versions'),orderBy('at','asc')));
+          const vers=(snap.docs||[]).map(function(d){return Object.assign({id:d.id},d.data());});
+          if(!vers.length)return;
+          let nowAt=Date.now();
+          try{if(p.updatedAt&&p.updatedAt.toDate)nowAt=p.updatedAt.toDate().getTime();}catch(e){}
+          const chain=vers.concat([{id:'now',at:nowAt,v:p.v||{}}]);
+          for(let k=1;k<chain.length;k++){
+            const diffs=diffV(chain[k-1].v,chain[k].v);
+            if(!diffs.length)continue;
+            items.push({key:p.id+'|'+chain[k].id,pid:p.id,name:val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم',brand:val(p,'brand'),at:chain[k].at||0,diffs:diffs,last:chain[k].id==='now'});
+          }
+        }catch(e){}
+      }));
+    }
+  }catch(e){S.rev.err='مش قادر أجيب التغييرات';}
+  items.sort(function(a,b){return b.at-a.at;});
+  S.rev.items=items;S.rev.loaded=true;S.rev.busy=false;render();
+}
+async function revSet(key,st){
+  const by=(S.user&&S.user.email)||'';
+  const payload={};payload[key]={st:st,by:by,at:new Date().toISOString()};
+  try{
+    await setDoc(doc(S.db,'meta','review'),{items:payload,updatedAt:serverTimestamp()},{merge:true});
+    S.rev.dec[key]=payload[key];
+    toast(st==='ok'?'اتسجلت الموافقة':'اتسجل الرفض');
+    render();
+  }catch(e){toast('مش قادر أسجل القرار: '+((e&&e.code)||'مش معروف'));}
+}
+function revCard(it){
+  const d=S.rev.dec[it.key];
+  const st=d?(d.st==='ok'?'ok':'no'):'wait';
+  const pill=st==='ok'?'<span class="pill ok">موافق عليه</span>':(st==='no'?'<span class="pill no">مرفوض</span>':'<span class="pill wait">مستني مراجعة</span>');
+  let h='<div class="card pad" style="margin-bottom:10px">';
+  h+='<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">'+
+     '<div style="min-width:0"><div style="font-weight:700;font-size:14px">'+esc(it.name)+'</div>'+
+     '<div class="mini">'+esc(it.brand||'بدون ماركة')+' · '+esc(fmtWhen(it.at))+(it.last?' · آخر حالة محفوظة':'')+'</div></div>'+pill+'</div>';
+  h+='<table class="dtab"><thead><tr><th>الخانة</th><th>قبل</th><th>بعد</th></tr></thead><tbody>';
+  it.diffs.slice(0,8).forEach(function(x){
+    const cut=function(t){t=String(t||'');return t.length>70?t.slice(0,70)+'…':(t||'—');};
+    h+='<tr><td>'+esc(x.l)+'</td><td class="old">'+esc(cut(x.a))+'</td><td class="new">'+esc(cut(x.b))+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  if(it.diffs.length>8) h+='<div class="mini" style="margin-top:6px">و'+(it.diffs.length-8)+' خانة كمان</div>';
+  if(st==='wait'){
+    h+='<div class="revact"><button class="btn" data-a="revok" data-k="'+esc(it.key)+'">موافق</button><button class="btn ghost" data-a="revno" data-k="'+esc(it.key)+'">مرفوض</button></div>';
+  }else{
+    h+='<div class="mini" style="margin-top:8px">'+(st==='ok'?'اتوافق عليها':'اترفضت')+(d&&d.by?' · '+esc(d.by):'')+(d&&d.at?' · '+esc(fmtWhen(new Date(d.at).getTime())):'')+'</div>';
+  }
+  return h+'</div>';
+}
+function viewReview(){
+  if(!S.rev.loaded&&!S.rev.busy) setTimeout(loadReview,0);
+  const items=S.rev.items;
+  const pend=items.filter(function(i){const d=S.rev.dec[i.key];return !d;}).length;
+  const okN=items.filter(function(i){const d=S.rev.dec[i.key];return d&&d.st==='ok';}).length;
+  const noN=items.filter(function(i){const d=S.rev.dec[i.key];return d&&d.st==='no';}).length;
+  const flt=S.rev.filter;
+  const shown=items.filter(function(i){const d=S.rev.dec[i.key];if(flt==='all')return true;if(flt==='pending')return !d;if(flt==='ok')return d&&d.st==='ok';return d&&d.st==='no';});
+  let h='<div class="bar"><div class="top"><button class="btn ghost sm" data-a="go" data-r="settings" aria-label="رجوع">→</button><div style="flex:1"><h1>مراجعة التغييرات</h1><div class="sub">'+pend+' تغيير مستني مراجعة</div></div><button class="btn ghost sm" data-a="revreload" aria-label="تحديث">تحديث</button></div></div>';
+  h+='<div class="wrap">';
+  if(S.rev.busy){h+='<div class="card pad"><div class="mini">بجيب التغييرات من كل الأصناف… استنى شوية.</div><div class="cbar"><i style="width:40%"></i></div></div>';}
+  h+='<div class="chips">'+
+    [['pending','مستني مراجعة ('+pend+')'],['ok','موافق ('+okN+')'],['no','مرفوض ('+noN+')'],['all','الكل ('+items.length+')']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="revfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
+    '</div>';
+  if(S.rev.loaded&&!items.length){h+='<div class="empty">مفيش تغييرات مسجلة لسه. أول ما حد يعدّل صنف هيظهر هنا.</div>';}
+  if(S.rev.loaded&&items.length&&!shown.length){h+='<div class="empty">مفيش تغييرات في الفلتر ده.</div>';}
+  shown.forEach(function(it){h+=revCard(it);});
+  h+='</div>';
+  return h;
+}
+
 /* ---------- router ---------- */
 function parseHash(){
   const h=location.hash.replace(/^#/,'');
@@ -4404,6 +4731,8 @@ function parseHash(){
   if(h==='/stock') return {name:'stock'};
   if(h==='/trash') return {name:'trash'};
   if(h==='/sizes') return {name:'sizes'};
+  if(h==='/complete') return {name:'complete'};
+  if(h==='/review') return {name:'review'};
   if(h==='/help') return {name:'help'};
   if(h==='/guide') return {name:'guide'};
   if(h==='/client') return {name:'client'};
