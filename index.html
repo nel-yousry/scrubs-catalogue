@@ -147,6 +147,20 @@ a{color:#0f6d68}
 .tabs button{flex:1;border:0;background:none;font:inherit;font-size:11.5px;color:#8b979e;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
 .tabs button.on{color:#0f4c5c;font-weight:700}
 .tabs .ico{width:21px;height:21px;display:block}
+.ccard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 11px;margin-bottom:9px}
+.ccard.off{opacity:.6}
+.crow1{display:flex;gap:9px;align-items:center}
+.csw{position:relative;flex:0 0 auto;width:46px;height:46px;border-radius:12px;overflow:hidden;border:1px solid var(--line);display:block;cursor:pointer}
+.csw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.csw i{position:absolute;inset:0;display:block;pointer-events:none}
+.cnm{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cnm input{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.crow2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;flex-wrap:wrap}
+.cnew{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.cnew input[type=color]{width:46px;height:46px;padding:2px;border-radius:12px;border:1px solid var(--line);flex:0 0 auto;background:var(--bg)}
+.cnew .cn{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cnew .cn input{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.fixb{border-color:#e0b34a;background:#fff8e6;color:#4a3a00}
 .donebar{position:fixed;inset-inline:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:80;display:none;justify-content:flex-end;padding:0 14px 6px;pointer-events:none}
 .donebar.on{display:flex}
 .donebar button{pointer-events:auto;border:0;background:#0f4c5c;color:#fff;font:inherit;font-weight:700;font-size:14px;border-radius:12px;padding:10px 22px;box-shadow:0 8px 22px -10px #000}
@@ -1279,13 +1293,56 @@ function colourList(){
     const c=colourMatch(v), canon=(c?c[0]:String(v||'').trim()), k=norm(canon);
     if(!k||seen[k]) return; seen[k]=1;
     const o=ov[k];
-    out.push({v:canon, name:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):canon), en:canon, hex:(o&&o.hex)?o.hex:(c?(c[2]||''):''), custom:!!o});
+    out.push({v:canon, name:(o&&o.ar)?o.ar:(c?(c[1]||c[0]):canon), en:canon, hex:(o&&o.hex)?o.hex:(c?(c[2]||''):''), custom:!!o, hidden:!!(o&&o.hidden)});
   };
   COLOUR_PAL.forEach(function(c){ push(c[0]); });
   (S.colours||[]).forEach(function(c){ if(c&&c.v) push(c.v); });
   (S.products||[]).forEach(function(p){ splitList(val(p,'colours')).forEach(push); });
-  out.sort(function(a,b){ return String(a.name).localeCompare(String(b.name),'ar'); });
+  out.sort(function(a,b){ if(!!a.hidden!==!!b.hidden) return a.hidden?1:-1; return String(a.name).localeCompare(String(b.name),'ar'); });
   return out;
+}
+/* الأصناف اللي لسه مكتوب فيها اللون ده بالاسم */
+function colourUsage(v){
+  const k=norm(v), hits=[];
+  (S.products||[]).forEach(function(p){
+    if(!p||p.deleted) return;
+    const list=splitList(val(p,'colours'));
+    const has=list.some(function(tok){ const c=colourMatch(tok); return norm(c?c[0]:tok)===k; });
+    if(has) hits.push({id:p.id,name:val(p,'nameAr')||val(p,'nameEn')||'صنف بدون اسم'});
+  });
+  return hits;
+}
+function colourRow(c){
+  const used=colourUsage(c.v).length, hx=c.hex||'#808080';
+  return '<div class="ccard'+(c.hidden?' off':'')+'">'+
+    '<div class="crow1">'+
+      '<label class="csw" title="غيّر الدرجة"><input type="color" data-chex="1" value="'+esc(hx)+'"><i style="background:'+esc(hx)+'"></i></label>'+
+      '<div class="cnm">'+
+        '<input data-car="1" dir="auto" value="'+esc(c.name)+'" placeholder="الاسم بالعربي" aria-label="الاسم بالعربي">'+
+        '<input data-cen="1" dir="ltr" value="'+esc(c.en)+'" placeholder="English name" aria-label="English name">'+
+      '</div>'+
+    '</div>'+
+    '<div class="crow2">'+
+      '<span class="mini">'+(c.hidden?'متشال من القايمة':(used?used+' صنف بيستخدمه':'مش مستخدم في أي صنف'))+'</span>'+
+      '<div style="display:flex;gap:6px">'+
+        (c.hidden
+          ? '<button class="btn ghost sm" data-a="colourrestore" data-v="'+esc(c.v)+'">رجّعه</button>'
+          : '<button class="btn sm" data-a="coloursave" data-v="'+esc(c.v)+'">حفظ السطر</button>'+
+            '<button class="btn danger sm" data-a="colourdel" data-v="'+esc(c.v)+'">مسح</button>')+
+      '</div>'+
+    '</div>'+
+  '</div>';
+}
+function colourFixBanner(){
+  const f=S.colourFix; if(!f||!f.ids||!f.ids.length) return '';
+  const n=f.ids.length;
+  const who=(n===1)?('صنف واحد لسه مكتوب فيه «'+f.from+'»: '+f.names[0]):(n+' صنف لسه مكتوب فيهم «'+f.from+'»');
+  const lead=(f.kind==='rename')?('الاسم بقى «'+f.to+'»، بس '):'اللون اتشال من القايمة، بس ';
+  return '<div class="card pad fixb" style="margin-bottom:10px">'+
+    '<div style="font-weight:700;font-size:13.5px;margin-bottom:6px">'+lead+who+'</div>'+
+    '<div class="mini" style="margin-bottom:10px;line-height:1.6">لو حابب أدّيهم كلهم دلوقتي، دوس الزرار. اللي هيتغيّر هو خانة الألوان في الأصناف دي بس، ومش هلمس أي خانة تانية.</div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-a="coloursync">'+(f.kind==='rename'?'حدّث '+n+' صنف':'شيله من '+n+' صنف')+'</button><button class="btn ghost" data-a="colourfixskip">سيبها زي ما هي</button></div>'+
+  '</div>';
 }
 async function saveColours(items){
   const clean=[];
@@ -2310,26 +2367,17 @@ function viewSetCatalogue(){
     '<div class="field"><label>المبلغ اللي يتزود (بالجنيه)</label><input id="bulkamt" inputmode="decimal" enterkeyhint="done" dir="auto" placeholder="مثال: 50"><div class="hint">تقدر تكتب رقم بالسالب لو عايز تنقّص.</div></div>'+
     '<button class="btn wide" data-a="bulkpreview">معاينة قبل التنفيذ</button>'+
     '<div class="hint">هتشوف كل صنف بالسعر القديم والجديد قبل أي تغيير، ومفيش سعر بيتغير غير لما تأكد من المعاينة.</div>';
-  const usedMap={};
-  (S.products||[]).forEach(p=>splitList(val(p,'colours')).forEach(x=>{const c=colourMatch(x); const k=norm(c?c[0]:x); if(k) usedMap[k]=1;}));
   const allC=colourList();
-  const shown=S.colourAll? allC : allC.filter(c=>usedMap[norm(c.v)]||c.custom);
-  const rest=allC.length-shown.length;
-  b+='<div class="subhead">أسماء الألوان</div>'+
-    '<div class="hint" style="margin-bottom:10px">غيّر اسم أي لون زي ما تحب. الاسم الجديد بيظهر في فلتر الألوان وعلى كروت الأصناف وفي نسخة القراءة، وبيتحفظ على السيرفر.</div>';
-  b+= shown.length? shown.map(function(c){
-    const hx=c.hex||'transparent';
-    return '<div class="kv"><div class="k"><i class="cw" style="background:'+hx+'"></i> '+esc(c.name)+(c.name!==c.en?' <span class="mini" dir="ltr">'+esc(c.en)+'</span>':'')+'</div>'+
-      '<div class="v" style="display:flex;gap:6px">'+
-      '<button class="btn ghost sm" data-a="colourren" data-v="'+esc(c.v)+'">تعديل الاسم</button>'+
-      (c.custom?'<button class="btn danger sm" data-a="colourdel" data-v="'+esc(c.v)+'">مسح</button>':'')+
-      '</div></div>';
-  }).join('') : '<div class="hint">مفيش ألوان مستخدمة في الأصناف لسه.</div>';
-  if(rest>0) b+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">شوف باقي الألوان ('+rest+')</button>';
-  if(S.colourAll&&rest===0) b+='<div style="height:8px"></div><button class="btn ghost wide" data-a="colourmore">اقفل القايمة الطويلة</button>';
-  b+='<div class="field" style="margin-top:12px"><label>ضيف لون جديد</label><input id="newcolour" dir="auto" placeholder="اسم اللون"><div class="hint">لو اللون مش موجود في القايمة، اكتب اسمه هنا وهيظهر في اختيارات الألوان جوه الصنف.</div></div>'+
-    '<div class="field"><label>لون الشريحة</label><input id="newcolourhex" type="color" value="#808080" style="height:44px;width:100%;padding:4px"></div>'+
-    '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button>';
+  b+='<div class="subhead">الألوان</div>';
+  b+='<div class="card pad" style="margin-bottom:10px">'+
+    '<div style="font-weight:700;font-size:13.5px;margin-bottom:8px">ضيف لون جديد</div>'+
+    '<div class="cnew"><input id="newcolourhex" type="color" value="#808080" aria-label="درجة اللون">'+
+      '<div class="cn"><input id="newcolour" dir="auto" placeholder="الاسم بالعربي" aria-label="الاسم بالعربي">'+
+      '<input id="newcolour_en" dir="ltr" placeholder="English name" aria-label="English name"></div></div>'+
+    '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button></div>';
+  b+=colourFixBanner();
+  b+='<div class="hint" style="margin-bottom:10px">كل لون في سطر لوحده: دوس على المربع تختار الدرجة نفسها، وعدّل العربي والإنجليزي، وبعدين «حفظ السطر».</div>';
+  b+=allC.length? allC.map(colourRow).join('') : '<div class="hint">مفيش ألوان لسه.</div>';
   return setPage('الكتالوج','الماركات · الألوان · تعديل سعر بالجملة',b);
 }
 
@@ -2967,31 +3015,90 @@ document.addEventListener('click',async ev=>{
       render();
     }catch(e){ toast('مش قادر أحفظ بيانات الحساب: '+(e.code||e.message||'مش معروف'),9000); }
   }
-  else if(a==='colourmore'){S.colourAll=!S.colourAll;render();}
-  else if(a==='colourren'){
-    const cv=t.dataset.v;
-    showPrompt('اسم اللون','اكتب الاسم اللي تحبه',async function(nv){
+  else if(a==='coloursave'){
+    const card=(t.closest?t.closest('.ccard'):null);
+    const oldV=t.dataset.v||'';
+    if(!card||!oldV) return;
+    const arIn=card.querySelector('input[data-car]'), enIn=card.querySelector('input[data-cen]'), hexIn=card.querySelector('input[data-chex]');
+    const ar=String((arIn&&arIn.value)||'').trim()||oldV;
+    const en=String((enIn&&enIn.value)||'').trim()||oldV;
+    const hex=String((hexIn&&hexIn.value)||'').trim()||colourHex(oldV);
+    if(norm(en)!==norm(oldV)){
+      const clash=(S.colours||[]).some(function(c){return norm(c.v)===norm(en)&&norm(c.v)!==norm(oldV);});
+      if(clash){ toast('فيه لون تاني اسمه «'+en+'» بالفعل'); return; }
+      const hits=colourUsage(oldV);
       try{
-        const items=(S.colours||[]).filter(c=>norm(c.v)!==norm(cv));
-        items.push({v:cv, ar:nv, hex:colourHex(cv)});
-        await saveColours(items); toast('اتغير اسم اللون'); render();
-      }catch(e){ toast('مش قادر أغيّر الاسم: '+(e.code||e.message||'مش معروف'),9000); }
-    },colourName(cv));
+        const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(oldV)&&norm(c.v)!==norm(en);});
+        items.push({v:en, ar:ar, hex:hex});
+        await saveColours(items);
+        S.colourFix=hits.length?{kind:'rename',from:oldV,to:en,ids:hits.map(function(h){return h.id;}),names:hits.map(function(h){return h.name;})}:null;
+        toast(hits.length?('الاسم اتغيّر، وفيه '+hits.length+' صنف محتاج تحديث'):'اتحفظ السطر',7000);
+        render();
+      }catch(e){ toast('مش قادر أحفظ: '+((e&&e.code)||'مش معروف'),9000); }
+      return;
+    }
+    try{
+      const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(oldV);});
+      items.push({v:oldV, ar:ar, hex:hex});
+      await saveColours(items); toast('اتحفظ السطر'); render();
+    }catch(e){ toast('مش قادر أحفظ: '+((e&&e.code)||'مش معروف'),9000); }
   }
   else if(a==='colourdel'){
-    const cv=t.dataset.v;
-    try{ await saveColours((S.colours||[]).filter(c=>norm(c.v)!==norm(cv))); toast('اتمسح اللون'); render(); }
-    catch(e){ toast('مش قادر أمسح اللون: '+(e.code||e.message||'مش معروف'),9000); }
+    const cv=t.dataset.v||''; if(!cv) return;
+    const hits=colourUsage(cv);
+    try{
+      const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(cv);});
+      items.push({v:cv, ar:colourName(cv), hex:colourHex(cv), hidden:true});
+      await saveColours(items);
+      S.colourFix=hits.length?{kind:'delete',from:cv,to:'',ids:hits.map(function(h){return h.id;}),names:hits.map(function(h){return h.name;})}:null;
+      toast(hits.length?('اتشال من القايمة، وفيه '+hits.length+' صنف لسه فيه'):'اتشال من القايمة',7000);
+      render();
+    }catch(e){ toast('مش قادر أمسح اللون: '+((e&&e.code)||'مش معروف'),9000); }
+  }
+  else if(a==='colourrestore'){
+    const cv=t.dataset.v||''; if(!cv) return;
+    try{
+      const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(cv);});
+      items.push({v:cv, ar:colourName(cv), hex:colourHex(cv)});
+      await saveColours(items); toast('رجّعته للقايمة'); render();
+    }catch(e){ toast('مش قادر أرجّعه: '+((e&&e.code)||'مش معروف'),9000); }
+  }
+  else if(a==='colourfixskip'){S.colourFix=null;render();}
+  else if(a==='coloursync'){
+    const f=S.colourFix; if(!f||!f.ids||!f.ids.length) return;
+    const k=norm(f.from); let done=0, failed=0;
+    for(const id of f.ids){
+      const p=S.products.find(function(x){return x.id===id;}); if(!p) continue;
+      const list=splitList(val(p,'colours')), out=[];
+      list.forEach(function(tok){
+        const c=colourMatch(tok), kk=norm(c?c[0]:tok);
+        if(kk===k){ if(f.kind==='rename'&&f.to) out.push(f.to); }
+        else out.push(tok);
+      });
+      const nv=out.join('، ');
+      if(nv===String(val(p,'colours')||'')) continue;
+      try{
+        try{ await setDoc(doc(collection(S.db,'products',id,'versions')),{at:Date.now(),v:Object.assign({},p.v||{}),big:p.big||null,small:p.small||null,order:p.order||0,by:(S.user&&S.user.email)||'',createdAt:serverTimestamp()}); }catch(e){}
+        await setDoc(doc(S.db,'products',id),{v:{colours:nv},updatedAt:serverTimestamp(),by:(S.user&&S.user.email)||''},{merge:true});
+        p.v=Object.assign({},p.v||{},{colours:nv});
+        done++;
+      }catch(e){ failed++; }
+    }
+    S.colourFix=null;
+    toast(failed?('اتحدّث '+done+' صنف، و'+failed+' فشلوا'):('اتحدّث '+done+' صنف'),7000);
+    render();
   }
   else if(a==='colouradd'){
-    const ni=document.getElementById('newcolour'), hi=document.getElementById('newcolourhex');
-    const nv=ni?ni.value.trim():'';
-    if(!nv) return toast('اكتب اسم اللون الأول');
+    const ni=document.getElementById('newcolour'), ei=document.getElementById('newcolour_en'), hi=document.getElementById('newcolourhex');
+    const ar=String((ni&&ni.value)||'').trim();
+    const en=String((ei&&ei.value)||'').trim()||ar;
+    if(!ar){ toast('اكتب اسم اللون الأول'); return; }
+    if((S.colours||[]).some(function(c){return norm(c.v)===norm(en);})){ toast('فيه لون بالاسم ده بالفعل'); return; }
     try{
-      const items=(S.colours||[]).filter(c=>norm(c.v)!==norm(nv));
-      items.push({v:nv, ar:nv, hex:(hi&&hi.value)||'#808080'});
-      await saveColours(items); toast('اتضاف «'+nv+'»'); render();
-    }catch(e){ toast('مش قادر أضيف اللون: '+(e.code||e.message||'مش معروف'),9000); }
+      const items=(S.colours||[]).slice();
+      items.push({v:en, ar:ar, hex:(hi&&hi.value)||'#808080'});
+      await saveColours(items); toast('اتضاف «'+ar+'»'); render();
+    }catch(e){ toast('مش قادر أضيف اللون: '+((e&&e.code)||'مش معروف'),9000); }
   }
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
   else if(a==='collang'){S.colourLang=cl()==='ar'?'en':'ar';try{localStorage.setItem(COLLANG_KEY,S.colourLang);}catch(e){} render();}
@@ -3083,6 +3190,11 @@ document.addEventListener('input',ev=>{
   if(el.id==='adminmail'){
     const box=document.getElementById('rulesbox');
     if(box) box.textContent=rulesText(norm(el.value)||'your-email@gmail.com');
+    return;
+  }
+  if(el&&el.dataset&&el.dataset.chex){
+    const i=el.parentNode&&el.parentNode.querySelector('i');
+    if(i) i.style.background=el.value;
     return;
   }
   if(el.id==='q'){
