@@ -382,7 +382,13 @@ a{color:var(--text);text-decoration-color:var(--muted)}
 .pcard .body{flex:1 1 auto}
 .pcard .imgs .ph{height:100%}
 .pcard .ph.big{flex:1 1 100%;width:100%}
-.cropper{position:fixed;inset:0;z-index:95;background:#0a0b0c;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
+.cropper{position:fixed;inset:0;z-index:95;background:#0a0b0c;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 10px 0}
+.chead{display:flex;align-items:center;gap:10px;color:#fff;padding:0 2px 8px;flex:none}
+.chead .t{flex:1;font-weight:700;font-size:14.5px;text-align:center}
+.chead .x{border:0;background:rgba(255,255,255,.12);color:#fff;width:38px;height:38px;border-radius:12px;font-size:17px;line-height:1;cursor:pointer}
+.cropbar{display:flex;gap:10px;flex:none;background:#0a0b0c;padding:8px 2px calc(12px + env(safe-area-inset-bottom));position:relative;z-index:2}
+.cropbar .btn{flex:1;padding:15px 10px;font-size:15px}
+.cropnote{flex:none;color:#9aa0a6;font-size:11.5px;text-align:center;padding:2px 4px 8px}
 .cropper[hidden]{display:none}
 .cstage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;padding:26px}
 .cstage .cimg{position:absolute;object-fit:fill;pointer-events:none}
@@ -3821,9 +3827,11 @@ function cropEl(){
   let c=document.getElementById('cropper');
   if(!c){
     c=document.createElement('div'); c.id='cropper'; c.className='cropper'; c.hidden=true;
-    c.innerHTML='<div class="cstage"><img class="cimg" alt=""><div class="cbox"><i class="ch tl"></i><i class="ch tr"></i><i class="ch bl"></i><i class="ch br"></i></div></div>'+
+    c.innerHTML='<div class="chead"><button class="x" data-a="cropcancel" aria-label="رجوع">✕</button><div class="t">قص الصورة</div><div style="width:38px"></div></div>'+
+      '<div class="cstage"><img class="cimg" alt=""><div class="cbox"><i class="ch tl"></i><i class="ch tr"></i><i class="ch bl"></i><i class="ch br"></i></div></div>'+
       '<div class="chint">اسحب الزوايا الأربعة عشان تحدد الجزء اللي عايزه، واسحب نص المربع عشان تحرّكه.</div>'+
-      '<div class="cbar"><button class="btn" data-a="cropsave">قص واحفظ</button><button class="btn ghost" data-a="cropcancel">إلغاء</button></div>';
+      '<div class="cropnote">لو خرجت من غير ما تدوس «قص واحفظ»، الصورة بتفضل زي ما هي.</div>'+
+      '<div class="cropbar"><button class="btn" data-a="cropsave">قص واحفظ</button><button class="btn ghost" data-a="cropcancel">رجوع</button></div>';
     document.body.appendChild(c);
     c.addEventListener('pointerdown',cropDown);
     c.addEventListener('pointermove',cropMove);
