@@ -2773,7 +2773,10 @@ document.addEventListener('click',async ev=>{
     const em=norm(S.user.email);
     const prev=((S.me&&S.me.prevUsernames)||[]).concat([{u:(S.me&&S.me.username)||emailToUser(em),at:Date.now()}]).slice(-10);
     try{
-      await updateDoc(doc(S.db,'members',em),{username:nu,prevUsernames:prev,nameAt:serverTimestamp()});
+      /* الاسم لوحده الأول: ده اللي القواعد بتسمح بيه لأي عضو في سجله هو */
+      await updateDoc(doc(S.db,'members',em),{username:nu});
+      /* وبعدين نسجّل الاسم القديم لو القواعد بتسمح (بيتفشل بهدوء لو مش مسموح) */
+      try{ await updateDoc(doc(S.db,'members',em),{prevUsernames:prev,nameAt:serverTimestamp()}); }catch(e){}
       S.me=Object.assign({},S.me||{},{username:nu,prevUsernames:prev});
       S.nameMsg='الاسم المعروض بقى «'+nu+'»';S.nameErr=false;
       toast('اتغير الاسم');
