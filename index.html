@@ -1349,7 +1349,9 @@ async function saveColours(items){
   (items||[]).forEach(function(c){
     const v=String(c&&c.v||'').trim(); if(!v) return;
     const ar=String(c.ar||v).trim()||v, hex=String(c.hex||'').trim();
-    clean.push({v:v, ar:ar, hex:hex});
+    const o={v:v, ar:ar, hex:hex};
+    if(c&&c.hidden) o.hidden=true;
+    clean.push(o);
   });
   await setDoc(doc(S.db,'meta','colours'),{items:clean,updatedAt:serverTimestamp()},{merge:true});
   S.colours=clean;
