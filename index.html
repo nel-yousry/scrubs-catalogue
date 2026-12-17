@@ -3062,7 +3062,9 @@ document.addEventListener('click',async ev=>{
     try{
       const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(cv);});
       items.push({v:cv, ar:colourName(cv), hex:colourHex(cv)});
-      await saveColours(items); toast('رجّعته للقايمة'); render();
+      await saveColours(items);
+      if(S.colourFix&&norm(S.colourFix.from)===norm(cv)) S.colourFix=null;
+      toast('رجّعته للقايمة'); render();
     }catch(e){ toast('مش قادر أرجّعه: '+((e&&e.code)||'مش معروف'),9000); }
   }
   else if(a==='colourfixskip'){S.colourFix=null;render();}
