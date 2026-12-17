@@ -584,7 +584,7 @@ const S={
  schema:null, products:[], members:[], authorized:false, booting:true,
  route:{name:'list',id:null}, editing:false, draft:null, dirty:{}, saveTimer:null,
  filter:{q:'',brand:'',gender:'',colour:'',colourOpen:false}, versions:[], versionsFor:'', versionSaved:false, hist:[], histI:-1, histT:0, sessionSnap:null, sessionVersionId:null, wizStep:0, wizEmail:'', wizErr:'', authMode:'in', authErr:'', busy:false,
- remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
+ remember:true, fab:null, trCol:false, reorder:false, roIds:[], prodLoading:false, me:null, pending:false, rejected:false, accMsg:'', accErr:false, passMsg:'', passErr:false, nameMsg:'', nameErr:false, blocked:false, needVerify:false, verifyMsg:'', verifyErr:false, authMsg:'', pardonMsg:'', pardonErr:false, accessLost:false, retrying:false, accessErr:'', invites:[], inviteCode:'', inviteDoc:null, inviteState:'', inviteErr:'', inviteBusy:false, inviteLink:'',
  unsub:[], offlineErr:false,
  brands:[], brandsLoaded:false, brandsExists:false, colours:[], coloursLoaded:false, colourAll:false, bank:{}, bankExists:false, store:{}, storeExists:false, cust:false, guest:false, up:{},
  chat:{live:[],older:[],docs:[],unsub:null,loading:false,olderBusy:false,text:'',img:null,imgBusy:false,err:''}, share:null, stockLog:[], stockLogFor:'', cost:{}, costFor:'', audit:[], auditFor:'', sizes:{}, sizeBrand:'', sheet:null,
@@ -2337,12 +2337,13 @@ function viewSetAccount(){
     '<div class="kv"><div class="k">حالة الإيميل</div><div class="v">'+(verified?'متأكد':'لسه مش متأكد')+'</div></div>';
   if(!verified) b+='<div style="height:10px"></div><button class="btn ghost wide" data-a="resendverify">ابعت رسالة التأكيد تاني</button>';
   b+='<div class="subhead">تغيير الباسورد</div>'+
-    (S.accMsg?'<div class="'+(S.accErr?'err':'ok')+'">'+esc(S.accMsg)+'</div>':'')+
+    (S.passMsg?'<div class="'+(S.passErr?'err':'ok')+'">'+esc(S.passMsg)+'</div>':'')+
     '<div class="field"><label>الباسورد الحالي</label><input id="curpass" type="password" dir="ltr" autocomplete="current-password"></div>'+
     '<div class="field"><label>الباسورد الجديد</label><input id="newpass" type="password" dir="ltr" autocomplete="new-password"></div>'+
     '<div class="field"><label>الباسورد الجديد تاني</label><input id="newpass2" type="password" dir="ltr" autocomplete="new-password"></div>'+
     '<button class="btn wide" data-a="chpass">غيّر الباسورد</button>';
   b+='<div class="subhead">تغيير الاسم المعروض</div>'+
+    (S.nameMsg?'<div class="'+(S.nameErr?'err':'ok')+'">'+esc(S.nameMsg)+'</div>':'')+
     '<div class="field"><label>الاسم الجديد</label><input id="newuname" dir="auto" autocapitalize="words" placeholder="مثال: محمد"></div>'+
     '<button class="btn wide" data-a="chuser">غيّر الاسم</button>'+
     '<div class="hint">ده الاسم اللي بيظهر في قائمة الأعضاء بس. الدخول بيفضل بالإيميل والباسورد، فمفيش حاجة هتتقفل عليك.'+
@@ -2744,37 +2745,44 @@ document.addEventListener('click',async ev=>{
     const cur=(document.getElementById('curpass')||{}).value||'';
     const np=(document.getElementById('newpass')||{}).value||'';
     const np2=(document.getElementById('newpass2')||{}).value||'';
-    S.accMsg='';S.accErr=false;
-    if(!cur){S.accMsg='اكتب الباسورد الحالي';S.accErr=true;render();return;}
-    if(np.length<6){S.accMsg='الباسورد الجديد لازم ٦ حروف على الأقل';S.accErr=true;render();return;}
-    if(np!==np2){S.accMsg='الباسوردين الجدد مش زي بعض';S.accErr=true;render();return;}
+    S.passMsg='';S.passErr=false;
+    if(!cur){S.passMsg='اكتب الباسورد الحالي الأول';S.passErr=true;render();return;}
+    if(np.length<6){S.passMsg='الباسورد الجديد لازم ٦ حروف على الأقل';S.passErr=true;render();return;}
+    if(np!==np2){S.passMsg='الباسوردين الجدد مش زي بعض';S.passErr=true;render();return;}
     try{
+      /* الباسورد بيتغير من حساب جوجل نفسه، ومحتاج دخول حديث: بنأكد الباسورد الحالي قبل التغيير */
       await reauthenticateWithCredential(S.user,EmailAuthProvider.credential(norm(S.user.email),cur));
       await updatePassword(S.user,np);
-      S.accMsg='اتغير. استخدم الباسورد الجديد في الدخول بعد كده.';S.accErr=false;
+      S.passMsg='اتغير خلاص. استخدم الباسورد الجديد في الدخول بعد كده.';S.passErr=false;
     }catch(err){
-      S.accErr=true;
-      S.accMsg=(err.code==='auth/wrong-password'||err.code==='auth/invalid-credential')?'الباسورد الحالي غلط'
-        :(err.code==='auth/requires-recent-login')?'سجّل خروج وادخل تاني وجرب'
-        :(err.code==='auth/weak-password')?'الباسورد الجديد ضعيف'
-        :'مش قادر أغيّر الباسورد دلوقتي، جرب تاني';
+      const c=(err&&err.code)||'';
+      S.passErr=true;
+      S.passMsg=(c==='auth/wrong-password'||c==='auth/invalid-credential')?'الباسورد الحالي غلط، اكتبه زي ما هو بالظبط'
+        :(c==='auth/weak-password')?'الباسورد الجديد ضعيف، خليه ٦ حروف على الأقل'
+        :(c==='auth/too-many-requests')?'محاولات كتير في وقت قصير. استنى دقيقة وجرب تاني'
+        :(c==='auth/network-request-failed')?'النت وقع في النص. اتأكد من الاتصال وجرب تاني'
+        :(c==='auth/requires-recent-login')?'لازم تدخل تاني بنفس الباسورد قبل ما تغيّره'
+        :('مش قادر أغيّر الباسورد دلوقتي ('+(c||'مش معروف')+')');
     }
     render();
   }
   else if(a==='chuser'){
     const nu=String((document.getElementById('newuname')||{}).value||'').trim();
-    S.accMsg='';S.accErr=false;
-    if(nu.length<2){S.accMsg='اكتب اسم من حرفين على الأقل';S.accErr=true;render();return;}
+    S.nameMsg='';S.nameErr=false;
+    if(nu.length<2){S.nameMsg='اكتب اسم من حرفين على الأقل';S.nameErr=true;render();return;}
     const em=norm(S.user.email);
     const prev=((S.me&&S.me.prevUsernames)||[]).concat([{u:(S.me&&S.me.username)||emailToUser(em),at:Date.now()}]).slice(-10);
     try{
       await updateDoc(doc(S.db,'members',em),{username:nu,prevUsernames:prev,nameAt:serverTimestamp()});
       S.me=Object.assign({},S.me||{},{username:nu,prevUsernames:prev});
-      S.accMsg='اتغير الاسم المعروض';S.accErr=false;
+      S.nameMsg='الاسم المعروض بقى «'+nu+'»';S.nameErr=false;
       toast('اتغير الاسم');
     }catch(err){
-      S.accErr=true;
-      S.accMsg=(err.code==='permission-denied')?'مش قادر أعدّل سجلك دلوقتي، جرب تاني':'مش قادر أغيّر الاسم دلوقتي';
+      const c=(err&&err.code)||'';
+      S.nameErr=true;
+      S.nameMsg=(c==='permission-denied')?'مش قادر أغيّر الاسم: الصلاحية الحالية مابتسمحش بكتابة الاسم في سجلك'
+        :(c==='unavailable'||c==='auth/network-request-failed')?'النت وقع في النص. جرب تاني'
+        :('مش قادر أغيّر الاسم دلوقتي ('+(c||'مش معروف')+')');
     }
     render();
   }
@@ -4983,6 +4991,7 @@ function parseHash(){
 }
 window.addEventListener('hashchange',()=>{
   const r=parseHash();
+  if(r.name==='account'){S.passMsg='';S.passErr=false;S.nameMsg='';S.nameErr=false;}
   if(r.name!=='product'){S.editing=false;S.draft=null;}
   S.route=r; render();
 });
