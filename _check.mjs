@@ -2356,6 +2356,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='cmpopen'){CMP().pick=t.dataset.v||'a';CMP().q='';render();}
   else if(a==='cmpcancel'){CMP().pick='';CMP().q='';render();}
   else if(a==='cmppick'){const C=CMP();const id=t.dataset.id||'';if(C.pick==='b')C.b=id;else C.a=id;C.pick='';C.q='';render();}
+  else if(a==='cmpmode'){CMP().mode=t.dataset.v||'p';CMP().pick='';render();}
+  else if(a==='cmpba'){const v=t.dataset.v||'';if(v)CMP().ba=v;render();}
+  else if(a==='cmpbb'){const v=t.dataset.v||'';if(v)CMP().bb=v;render();}
   else if(a==='cmpswap'){const C=CMP();const x=C.a;C.a=C.b;C.b=x;render();}
   else if(a==='cmpclear'){const C=CMP();C.a='';C.b='';C.pick='';C.q='';render();}
   else if(a==='askex'){ASK().q=t.dataset.v||'';render();}
@@ -4631,7 +4634,7 @@ function wrongClear(){wrongSave([]);}
 
 /* ---------- الكويز ---------- */
 function QZ(){
-  if(!S.quiz) S.quiz={on:false,brand:'',fields:{brand:1,price:1,sizes:1,fabric:1,colours:1},qs:[],i:0,ans:null,score:[],drill:false};
+  if(!S.quiz) S.quiz={on:false,brand:'',fields:{brand:1,price:1,sizes:1,fabric:1,colours:1,diff:1},qs:[],i:0,ans:null,score:[],drill:false};
   return S.quiz;
 }
 function makeQ(p,field){
@@ -4680,6 +4683,33 @@ function makeQ(p,field){
     const opts=shuffle([f].concat(others));
     return {pid:p.id,field:field,q:'إيه تركيبة قماش «'+name+'»؟',opts:opts,ans:opts.indexOf(f),short:'القماش',long:true};
   }
+  if(field==='diff'){
+    const others=studyLive().filter(function(x){return x.id!==p.id&&visibleProduct(x)&&!x.deleted;});
+    if(!others.length) return null;
+    const other=shuffle(others)[0];
+    const kinds=[];
+    if(priceOf(p)!==null&&priceOf(other)!==null&&priceOf(p)!==priceOf(other)) kinds.push('price');
+    if(sizesOf(p).length&&sizesOf(other).length){
+      const mx=function(x){const l=sizesOf(x).slice().sort(function(a,b){return sizeRank(a)-sizeRank(b);});return l[l.length-1];};
+      if(norm(mx(p))!==norm(mx(other))) kinds.push('maxsize');
+    }
+    const cp=splitList(val(p,'colours')).length, co=splitList(val(other,'colours')).length;
+    if(cp&&co&&cp!==co) kinds.push('colours');
+    if(!kinds.length) return null;
+    const kind=shuffle(kinds)[0];
+    const A=p, B=other;
+    let q,win;
+    if(kind==='price'){ q='مين أغلى: «'+pnm(A)+'» ولا «'+pnm(B)+'»؟'; win=priceOf(A)>priceOf(B)?0:1; }
+    else if(kind==='maxsize'){
+      const mx=function(x){const l=sizesOf(x).slice().sort(function(a,b){return sizeRank(a)-sizeRank(b);});return l[l.length-1];};
+      q='مين فيه أكبر مقاس: «'+pnm(A)+'» ولا «'+pnm(B)+'»؟'; win=sizeRank(mx(A))>sizeRank(mx(B))?0:1;
+    }else{
+      q='مين فيه ألوان أكتر: «'+pnm(A)+'» ولا «'+pnm(B)+'»؟';
+      win=splitList(val(A,'colours')).length>splitList(val(B,'colours')).length?0:1;
+    }
+    const opts=[pnm(A),pnm(B)];
+    return {pid:A.id,field:'diff',q:q,opts:opts,ans:win,short:'الفرق'};
+  }
   if(field==='colours'){
     const have=splitList(val(p,'colours'));
     if(have.length<3) return null;
@@ -4725,7 +4755,8 @@ function quizAvail(brand){
     price:function(p){return priceOf(p)!==null;},
     sizes:function(p){return sizesOf(p).length>=2;},
     fabric:function(p){return !!fieldOf(p,'fabric');},
-    colours:function(p){return splitList(val(p,'colours')).length>=3;}
+    colours:function(p){return splitList(val(p,'colours')).length>=3;},
+    diff:function(p){return studyLive().length>1;}
   };
   const ps=studyLive().filter(function(p){return !brand||pbr(p)===brand;});
   const out={};
@@ -4744,7 +4775,7 @@ function quizSetup(){
     brands.map(function(b){return '<button class="chip '+(Q.brand===b?'on':'')+'" data-a="qbrand" data-v="'+esc(b)+'">'+esc(b)+'</button>';}).join('')+
     '</div></div>';
   h+='<div class="card pad"><div class="pv-lab">تختبرك في إيه؟</div><div class="chips">'+
-    [['brand','الماركة'],['price','السعر'],['sizes','المقاسات'],['fabric','القماش'],['colours','الألوان']].map(function(o){
+    [['brand','الماركة'],['price','السعر'],['sizes','المقاسات'],['fabric','القماش'],['colours','الألوان'],['diff','الفرق بين صنفين']].map(function(o){
       const k=o[0],n=av[k],off=n<1;
       return '<button class="chip '+((Q.fields[k]&&!off)?'on':'')+'" data-a="qfield" data-v="'+k+'"'+(off?' disabled style="opacity:.45"':'')+'>'+o[1]+' ('+n+')</button>';
     }).join('')+
@@ -4893,8 +4924,55 @@ const STUDY_FIELDS=[
   {k:'features',l:'المميزات'}
 ];
 function CMP(){
-  if(!S.cmp) S.cmp={a:'',b:'',pick:'',q:''};
+  if(!S.cmp) S.cmp={a:'',b:'',pick:'',q:'',mode:'p',ba:'',bb:''};
   return S.cmp;
+}
+function brandStats(b){
+  const ps=studyLive().filter(function(p){return pbr(p)===b;});
+  const prices=ps.map(priceOf).filter(function(x){return x!==null;});
+  const szs={};
+  ps.forEach(function(p){sizesOf(p).forEach(function(z){szs[z]=1;});});
+  const sizeList=Object.keys(szs).sort(function(x,y){return sizeRank(x)-sizeRank(y);});
+  const fabs={};
+  ps.forEach(function(p){fabricNames(p).forEach(function(f){fabs[f]=1;});});
+  const genders={};
+  ps.forEach(function(p){const g=fieldOf(p,'gender');if(g)genders[g]=(genders[g]||0)+1;});
+  const cols={};
+  ps.forEach(function(p){splitList(val(p,'colours')).forEach(function(c){cols[norm(c)]=1;});});
+  return {n:ps.length,pmin:prices.length?Math.min.apply(null,prices):null,pmax:prices.length?Math.max.apply(null,prices):null,
+    sizes:sizeList,fabrics:Object.keys(fabs),genders:Object.keys(genders),coloursN:Object.keys(cols).length};
+}
+function viewCompareBrands(){
+  const C=CMP();
+  const brands=studyBrands();
+  if(!C.ba) C.ba=brands[0]||'';
+  if(!C.bb) C.bb=brands[1]||brands[0]||'';
+  const A=brandStats(C.ba), B=brandStats(C.bb);
+  const rows=[
+    {l:'عدد الموديلات',a:String(A.n),b:String(B.n)},
+    {l:'السعر',a:(A.pmin!==null?A.pmin+' – '+A.pmax+' جنيه':'مش متسجل'),b:(B.pmin!==null?B.pmin+' – '+B.pmax+' جنيه':'مش متسجل')},
+    {l:'المقاسات',a:A.sizes.join('، ')||'مش متسجلة',b:B.sizes.join('، ')||'مش متسجلة'},
+    {l:'أنواع القماش',a:A.fabrics.join(' · ')||'مش متسجل',b:B.fabrics.join(' · ')||'مش متسجل'},
+    {l:'عدد الألوان',a:A.coloursN?String(A.coloursN):'—',b:B.coloursN?String(B.coloursN):'—'},
+    {l:'الفئات',a:A.genders.join(' · ')||'—',b:B.genders.join(' · ')||'—'}
+  ];
+  rows.forEach(function(r){r.diff=norm(r.a)!==norm(r.b);});
+  const diffs=rows.filter(function(r){return r.diff;}).length;
+  let h='<div class="chips" style="padding-top:0">'+
+    '<button class="chip" data-a="cmpba" data-v="">الماركة الأولى: '+esc(C.ba||'—')+'</button>'+
+    '</div><div class="chips" style="padding-top:0">'+brands.map(function(b){return '<button class="chip '+(b===C.ba?'on':'')+'" data-a="cmpba" data-v="'+esc(b)+'">'+esc(b)+'</button>';}).join('')+'</div>';
+  h+='<div class="chips" style="padding-top:6px">'+
+    '<button class="chip" data-a="cmpbb" data-v="">الماركة التانية: '+esc(C.bb||'—')+'</button>'+
+    '</div><div class="chips" style="padding-top:0">'+brands.map(function(b){return '<button class="chip '+(b===C.bb?'on':'')+'" data-a="cmpbb" data-v="'+esc(b)+'">'+esc(b)+'</button>';}).join('')+'</div>';
+  h+='<div class="card" style="overflow:hidden;margin-top:12px"><div class="cmp3">'+
+    '<div class="h"></div><div class="h">'+esc(C.ba||'—')+'</div><div class="h">'+esc(C.bb||'—')+'</div>';
+  rows.forEach(function(r){
+    const cls=r.diff?' diff':'';
+    h+='<div class="lab'+cls+'">'+esc(r.l)+'</div><div class="val'+cls+'">'+esc(r.a)+'</div><div class="val'+cls+'">'+esc(r.b)+'</div>';
+  });
+  h+='</div></div>';
+  h+='<div class="hint">'+(diffs?'الفرق في '+diffs+' خانة.':'الماركتين متطابقين في الخانات دي.')+' الخانات اللي وراها خلفية باهتة هي اللي بتفرق.</div>';
+  return h;
 }
 function cmpPicker(){
   const C=CMP();
@@ -4919,9 +4997,12 @@ function viewCompare(){
   const C=CMP();
   if(C.pick) return cmpPicker();
   const A=pById(C.a), B=pById(C.b);
-  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>مقارنة صنفين</h1><div class="sub">'+(A&&B?'الفرق خانة خانة':'اختار صنفين')+'</div></div>'+
-    ((A||B)?'<button class="btn ghost sm" data-a="cmpclear">امسح</button>':'')+'</div></div>';
+  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>مقارنة</h1><div class="sub">'+(C.mode==='b'?'ماركتين جنب بعض':(A&&B?'الفرق خانة خانة':'اختار صنفين'))+'</div></div>'+
+    (C.mode==='p'&&(A||B)?'<button class="btn ghost sm" data-a="cmpclear">امسح</button>':'')+'</div>'+
+    '<div class="chips"><button class="chip '+(C.mode==='p'?'on':'')+'" data-a="cmpmode" data-v="p">صنفين</button>'+
+    '<button class="chip '+(C.mode==='b'?'on':'')+'" data-a="cmpmode" data-v="b">ماركتين</button></div></div>';
   h+='<div class="wrap">';
+  if(C.mode==='b'){ h+=viewCompareBrands(); h+='</div>'; return h; }
   const slot=function(p,key,label){
     return '<button class="card pad" data-a="cmpopen" data-v="'+key+'" style="text-align:start;width:100%;cursor:pointer;font:inherit;color:var(--text);background:var(--surface)">'+
       '<div class="mini">'+label+'</div>'+
@@ -4967,7 +5048,7 @@ function viewAsk(){
   const q=A.q||'';
   const parsed=parseAsk(q);
   const res=q?filtered(q):[];
-  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>اسأل بالعامية</h1><div class="sub">'+(q?(res.length+' صنف طابق'):'اكتب اللي العميل بيقوله')+'</div></div></div>'+
+  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>اسأل بالعامية</h1><div class="sub">'+(q?(res.length+' نتيجة'):'اكتب اللي العميل بيقوله')+'</div></div></div>'+
     '<div class="search"><input id="askq" placeholder="حاجة خفيفة للصيف تحت ٩٠٠" value="'+esc(q)+'">'+(q?'<button class="sx" data-a="askclear" aria-label="مسح">✕</button>':'')+'<span class="ic">🔍</span></div></div>';
   h+='<div class="wrap">';
   if(q&&parsed.chips.length){
@@ -5032,7 +5113,7 @@ function viewStudy(){
   h+='<div class="scard">';
   h+=sLink(ICO_BOOK,'اختبار سريع','10 أسئلة: ماركة · سعر · مقاس · قماش · لون','quiz');
   h+=sLink(ICO_FIELDS,'ورقة دراسة لكل ماركة','موديلات الماركة في جدول: المقاسات والقماش والسعر','sheet');
-  h+=sLink(ICO_TAG,'مقارنة صنفين','صنفين جنب بعض، والفرق بيتعلّم لوحده','compare');
+  h+=sLink(ICO_TAG,'مقارنة صنفين','صنفين أو ماركتين جنب بعض، والفرق بيتعلّم لوحده','compare');
   h+=sLink(ICO_CARD,'اسأل بالعامية','«حاجة خفيفة للصيف تحت ٩٠٠»','ask');
   if(w) h+=sLink(ICO_REFRESH,'اللي غلطت فيه',w+' سؤال محفوظ من الاختبار','wrong');
   h+='</div>';

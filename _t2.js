@@ -6,7 +6,7 @@ function grab(name){
   let d=0; const j=src.indexOf('{',i);
   for(let k=j;k<src.length;k++){const c=src[k]; if(c==='{')d++; else if(c==='}'){d--; if(d===0) return src.slice(i,k+1);}}
 }
-const names=['searchNorm','val','splitList','priceNum','fabricNames','fieldOf','sizesOf','pnm','pbr','pById','studyLive','studyBrands','uniqVals','uniqSizes','shuffle','pickOthers','sizeRank','priceOf','makeQ','buildQuiz','QZ','quizAvail'];
+const names=['searchNorm','val','splitList','priceNum','fabricNames','fieldOf','sizesOf','pnm','pbr','pById','studyLive','studyBrands','uniqVals','uniqSizes','uniqColours','shuffle','pickOthers','sizeRank','priceOf','makeQ','buildQuiz','QZ','quizAvail'];
 const decls=src.slice(src.indexOf('const SIZE_ORDER='),src.indexOf('function sizeRank('))+src.slice(src.indexOf('function QZ('),src.indexOf('function makeQ('));
 let code='const norm=e=>String(e||\'\').trim().toLowerCase();\n'+decls+names.map(grab).join('\n');
 const prods=JSON.parse(fs.readFileSync('/downloads/scrubs-backup-2026-12-18-0250-products.json','utf8')).map(p=>Object.assign({id:p.id},p.data));

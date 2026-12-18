@@ -114,6 +114,9 @@ sub1("  else if(a==='signout'){",
   else if(a==='cmpopen'){CMP().pick=t.dataset.v||'a';CMP().q='';render();}
   else if(a==='cmpcancel'){CMP().pick='';CMP().q='';render();}
   else if(a==='cmppick'){const C=CMP();const id=t.dataset.id||'';if(C.pick==='b')C.b=id;else C.a=id;C.pick='';C.q='';render();}
+  else if(a==='cmpmode'){CMP().mode=t.dataset.v||'p';CMP().pick='';render();}
+  else if(a==='cmpba'){const v=t.dataset.v||'';if(v)CMP().ba=v;render();}
+  else if(a==='cmpbb'){const v=t.dataset.v||'';if(v)CMP().bb=v;render();}
   else if(a==='cmpswap'){const C=CMP();const x=C.a;C.a=C.b;C.b=x;render();}
   else if(a==='cmpclear'){const C=CMP();C.a='';C.b='';C.pick='';C.q='';render();}
   else if(a==='askex'){ASK().q=t.dataset.v||'';render();}
