@@ -5101,6 +5101,14 @@ function uniqSizes(){
   out.sort(function(a,b){return sizeRank(a)-sizeRank(b);});
   return out;
 }
+function biggestBrand(){
+  let best='',n=-1;
+  studyBrands().forEach(function(b){
+    const c=studyLive().filter(function(p){return pbr(p)===b;}).length;
+    if(c>n){n=c;best=b;}
+  });
+  return best;
+}
 function uniqColours(){
   const seen={},out=[];
   studyLive().forEach(function(p){splitList(val(p,'colours')).forEach(function(x){const key=norm(x);if(!seen[key]){seen[key]=1;out.push(x);}});});
@@ -5445,7 +5453,7 @@ function viewSheet(){
   if(!canEdit()) return '<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>ورقة دراسة</h1></div></div></div>'+editOnlyCard('تفتح قسم المراجعة');
   const brands=studyBrands();
   let b=S.sheetBrand||'';
-  if(brands.indexOf(b)<0) b=brands[0]||'';
+  if(brands.indexOf(b)<0) b=biggestBrand()||brands[0]||'';
   S.sheetBrand=b;
   const ps=studyLive().filter(function(p){return pbr(p)===b;});
   const prices=ps.map(priceOf).filter(function(x){return x!==null;});
@@ -5462,7 +5470,7 @@ function viewSheet(){
   h+='<div class="wrap">';
   if(!ps.length){h+='<div class="empty">مفيش موديلات في الماركة دي.</div></div>';return h;}
   h+='<div class="card pad" style="margin-bottom:10px"><div class="mini" style="line-height:1.8">'+
-    'السعر: '+(pmin!==null?('من <b>'+pmin+'</b> لـ <b>'+pmax+'</b> جنيه'):'مش متسجل')+'<br>'+
+    'السعر: '+(pmin===null?'مش متسجل':(pmin===pmax?('<b>'+pmin+'</b> جنيه'):('من <b>'+pmin+'</b> لـ <b>'+pmax+'</b> جنيه')))+'<br>'+
     'المقاسات اللي بتتكرر: '+(szs.length?esc(szs.join('، ')):'مش متسجلة')+'<br>'+
     'أنواع القماش: '+(fabList.length?esc(fabList.join(' · ')):'مش متسجل')+
     '</div></div>';
@@ -5740,7 +5748,7 @@ function viewStudy(){
   h+=sLink(ICO_BOOK,'اختبار سريع','10 أسئلة: ماركة · سعر · مقاس · قماش · لون','quiz');
   h+=sLink(ICO_FIELDS,'ورقة دراسة لكل ماركة','موديلات الماركة في جدول: المقاسات والقماش والسعر','sheet');
   h+=sLink(ICO_TAG,'مقارنة','صنفين أو ماركتين جنب بعض، والفرق بيتعلّم لوحده','compare');
-  h+=sLink(ICO_PIC,'بطاقات المذاكرة','بطاقة لكل صنف: صورته وكل بياناته، وتقدر تخفيها وتختبر نفسك','cards');
+  h+=sLink(ICO_PIC,'بطاقات المذاكرة','صورة الصنف وكل بياناته، وتقدر تخفيها وتختبر نفسك','cards');
   h+=sLink(ICO_CARD,'اسأل بالعامية','«حاجة خفيفة للصيف تحت ٩٠٠»','ask');
   if(w) h+=sLink(ICO_REFRESH,'اللي غلطت فيه',w+' سؤال محفوظ من الاختبار','wrong');
   h+='</div>';
