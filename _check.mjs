@@ -2407,6 +2407,7 @@ document.addEventListener('click',async ev=>{
     }
   }
   else if(a==='compfilter'){S.comp.filter=t.dataset.v||'all';render();}
+  else if(a==='compfield'){const v=t.dataset.v||'';S.comp.field=(S.comp.field===v?'':v);render();}
   else if(a==='compopen'){const id=t.dataset.id||'';S.comp.open=(S.comp.open===id?'':id);render();}
   else if(a==='compclose'){S.comp.open='';render();}
   else if(a==='compsave'){compSave(t.dataset.id);}
@@ -4843,7 +4844,7 @@ function histCard(){
   last.forEach(function(x){
     const pct=x.total?Math.round(100*x.right/x.total):0;
     const hgt=Math.max(8,Math.round(pct*0.56));
-    h+='<div style="flex:1;text-align:center"><div style="height:'+hgt+'px;background:var(--accent);border-radius:6px 6px 0 0;opacity:'+(0.35+0.65*pct/100)+'"></div>'+
+    h+='<div style="flex:1;text-align:center"><div style="height:'+hgt+'px;background:var(--accent);border-radius:6px 6px 0 0;opacity:'+(0.5+0.5*pct/100)+'"></div>'+
       '<div class="mini" style="font-size:10px;margin-top:3px">'+x.right+'/'+x.total+'</div></div>';
   });
   h+='</div>';

@@ -175,5 +175,11 @@ sub1("""  h+='<div class="chips">'+
       '</div>';
   }""",'complete chips')
 
+
+# 12) معالج فلتر الخانة الناقصة
+sub1("""  else if(a==='compfilter'){S.comp.filter=t.dataset.v||'all';render();}""",
+"""  else if(a==='compfilter'){S.comp.filter=t.dataset.v||'all';render();}
+  else if(a==='compfield'){const v=t.dataset.v||'';S.comp.field=(S.comp.field===v?'':v);render();}""",'compfield handler')
+
 io.open(p,'w',encoding='utf-8').write(s)
 print('bytes',orig,'->',len(s))
