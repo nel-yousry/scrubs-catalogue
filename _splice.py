@@ -105,7 +105,7 @@ sub1("  else if(a==='signout'){",
   else if(a==='qfield'){const k=t.dataset.v;const Q=QZ();Q.fields[k]=Q.fields[k]?0:1;render();}
   else if(a==='qstart'){const Q=QZ();Q.drill=false;Q.qs=buildQuiz(false);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;if(!Q.qs.length){Q.on=false;toast('مفيش أسئلة كفاية بالبيانات المتاحة');}render();}
   else if(a==='qdrill'){const Q=QZ();Q.drill=true;Q.qs=buildQuiz(true);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;if(!Q.qs.length){Q.on=false;toast('مفيش أسئلة محفوظة');}else{location.hash='#/quiz';}render();}
-  else if(a==='qans'){const Q=QZ();if(Q.ans!==null) return;const i=+t.dataset.v;const q=Q.qs[Q.i];Q.ans=i;Q.score[Q.i]=(i===q.ans);if(i!==q.ans) wrongAdd(q);render();}
+  else if(a==='qans'){const Q=QZ();if(Q.ans!==null) return;const i=+t.dataset.v;const q=Q.qs[Q.i];Q.ans=i;Q.score[Q.i]=(i===q.ans);if(i!==q.ans) wrongAdd(q);render();setTimeout(function(){const b=document.querySelector('[data-a="qnext"]');if(b)b.scrollIntoView({block:'center'});},40);}
   else if(a==='qnext'){const Q=QZ();Q.i=Q.i+1;Q.ans=null;render();}
   else if(a==='qskip'){const Q=QZ();Q.i=Q.i+1;Q.ans=null;render();}
   else if(a==='qagain'){const Q=QZ();Q.qs=buildQuiz(!!Q.drill);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;render();}

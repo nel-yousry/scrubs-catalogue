@@ -30,6 +30,11 @@ function uniqSizes(){
   out.sort(function(a,b){return sizeRank(a)-sizeRank(b);});
   return out;
 }
+function uniqColours(){
+  const seen={},out=[];
+  studyLive().forEach(function(p){splitList(val(p,'colours')).forEach(function(x){const key=norm(x);if(!seen[key]){seen[key]=1;out.push(x);}});});
+  return out;
+}
 function shuffle(a){const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=x[i];x[i]=x[j];x[j]=t;}return x;}
 function pickOthers(list,correct,n){
   const key=norm(correct);
@@ -184,7 +189,7 @@ function makeQ(p,field){
     const have=splitList(val(p,'colours'));
     if(have.length<3) return null;
     const haveKeys=have.map(norm);
-    const pool=uniqVals('colours').filter(function(c){return haveKeys.indexOf(norm(c))<0;});
+    const pool=uniqColours().filter(function(c){return haveKeys.indexOf(norm(c))<0;});
     if(!pool.length) return null;
     const absent=shuffle(pool)[0];
     const present=shuffle(have).slice(0,3);
@@ -249,7 +254,7 @@ function quizSetup(){
       return '<button class="chip '+((Q.fields[k]&&!off)?'on':'')+'" data-a="qfield" data-v="'+k+'"'+(off?' disabled style="opacity:.45"':'')+'>'+o[1]+' ('+n+')</button>';
     }).join('')+
     '</div><div class="hint">الرقم جنب كل خانة هو عدد الأصناف اللي فيها بيانات كفاية للسؤال. الخانة اللي ملهاش رقم كفاية مقفولة، مش هنسألك في حاجة مش متسجلة.</div></div>';
-  h+='<div class="card pad"><div class="mini" style="line-height:1.7">الاختبار بيجيب ١٠ أسئلة من الأصناف اللي انت مختارها. كل سؤال بيتحسب، وفي الآخر بتشوف نتيجتك والأخطاء بإجاباتها الصح.</div></div>';
+  h+='<div class="card pad"><div class="mini" style="line-height:1.7">الاختبار بيجيب 10 أسئلة من الأصناف اللي انت مختارها. كل سؤال بيتحسب، وفي الآخر بتشوف نتيجتك والأخطاء بإجاباتها الصح.</div></div>';
   h+='<button class="btn wide" data-a="qstart"'+(onFields.length?'':' disabled style="opacity:.5"')+'>ابدأ الاختبار</button>';
   const w=wrongList().length;
   if(w) h+='<div style="height:10px"></div><button class="btn ghost wide" data-a="qdrill">اختبرني في اللي غلطت فيه ('+w+')</button>';
@@ -530,7 +535,7 @@ function viewStudy(){
   let h='<div class="bar"><div class="top">'+backTo('settings')+'<div style="flex:1"><h1>مراجعة ودراسة</h1><div class="sub">'+live.length+' صنف · '+brands.length+' ماركة</div></div></div></div>';
   h+='<div class="wrap">';
   h+='<div class="scard">';
-  h+=sLink(ICO_BOOK,'اختبار سريع','١٠ أسئلة: ماركة · سعر · مقاس · قماش · لون','quiz');
+  h+=sLink(ICO_BOOK,'اختبار سريع','10 أسئلة: ماركة · سعر · مقاس · قماش · لون','quiz');
   h+=sLink(ICO_FIELDS,'ورقة دراسة لكل ماركة','موديلات الماركة في جدول: المقاسات والقماش والسعر','sheet');
   h+=sLink(ICO_TAG,'مقارنة صنفين','صنفين جنب بعض، والفرق بيتعلّم لوحده','compare');
   h+=sLink(ICO_CARD,'اسأل بالعامية','«حاجة خفيفة للصيف تحت ٩٠٠»','ask');
