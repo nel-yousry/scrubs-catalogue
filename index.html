@@ -554,6 +554,8 @@ html[data-theme="dark"] .cmp3 .diff{background:rgba(255,255,255,.06)}
 .arow .t span{font-size:11.5px;color:var(--muted);line-height:1.5;display:block}
 .schip{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--text);font-family:inherit}
 .sheetnote{font-size:12px;color:var(--muted);line-height:1.8}
+
+.asknote{font-size:12px;color:var(--muted);line-height:1.75;padding:2px 4px 10px}
 </style>
 <script type="importmap">
 {"imports":{
@@ -5715,7 +5717,7 @@ function viewAsk(){
     (voice?'<button class="sc micbtn" data-a="askvoice" aria-label="اتكلم"><span style="font-size:16px">🎤</span></button>':'')+
     '<span class="ic">🔍</span></div></div>';
   h+='<div class="wrap">';
-  if(voice) h+='<div class="mini" style="padding:2px 2px 8px;line-height:1.7">المايك بيبعت الصوت لخدمة الكلام بتاعة المتصفح عشان يتفهم. إحنا مش بنسجله ولا بنخزنه.</div>';
+  if(voice) h+='<div class="asknote">المايك بيبعت الصوت لخدمة الكلام بتاعة المتصفح عشان يتفهم. إحنا مش بنسجله ولا بنخزنه.</div>';
   if(q&&parsed.chips.length){
     h+='<div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 0">'+parsed.chips.map(function(c){return '<span class="schip">'+esc(c)+'</span>';}).join('')+'</div>';
   }
