@@ -28,6 +28,7 @@ sub1("  if(h==='/help') return {name:'help'};",
   if(h==='/compare') return {name:'compare'};
   if(h==='/ask') return {name:'ask'};
   if(h==='/wrong') return {name:'wrong'};
+  if(h==='/cards') return {name:'cards'};
   if(h==='/help') return {name:'help'};""",'routes')
 
 # 4) render chain
@@ -38,11 +39,12 @@ sub1("  else if(S.route.name==='help') body=viewSetHelp();",
   else if(S.route.name==='compare') body=viewCompare();
   else if(S.route.name==='ask') body=viewAsk();
   else if(S.route.name==='wrong') body=viewWrong();
+  else if(S.route.name==='cards') body=viewCards();
   else if(S.route.name==='help') body=viewSetHelp();""",'render')
 
 # 5) guest guard
 sub1("'theme','help','chat','complete','review'].indexOf(S.route.name)>=0",
-     "'theme','help','chat','complete','review','study','quiz','sheet','compare','ask','wrong'].indexOf(S.route.name)>=0",'guard')
+     "'theme','help','chat','complete','review','study','quiz','sheet','compare','ask','wrong','cards'].indexOf(S.route.name)>=0",'guard')
 
 # 6) settings row (first row of the canEdit block)
 sub1("  if(canEdit()){\n    h+=sLink(ICO_FIELDS,'الخانات',",
@@ -122,6 +124,10 @@ sub1("  else if(a==='signout'){",
   else if(a==='askex'){ASK().q=t.dataset.v||'';render();}
   else if(a==='askclear'){ASK().q='';S.filter.q='';render();}
   else if(a==='wrongclear'){wrongClear();render();}
+  else if(a==='crdbrand'){const C=CRD();C.brand=t.dataset.v||'';C.i=0;C.hidden=false;render();}
+  else if(a==='crdprev'){const C=CRD();if(C.i>0)C.i--;C.hidden=false;render();}
+  else if(a==='crdnext'){const C=CRD();C.i++;C.hidden=false;render();}
+  else if(a==='crdflip'){const C=CRD();C.hidden=!C.hidden;render();}
   else if(a==='signout'){""",'handlers')
 
 # 10) live input for the ask box + compare picker search
