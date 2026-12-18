@@ -5838,7 +5838,7 @@ function viewStudy(){
   const gapsSizes=live.filter(function(p){return sizesOf(p).length<2;}).length;
   const gapsFab=live.filter(function(p){return !fieldOf(p,'fabric');}).length;
   const gapsModel=live.filter(function(p){return !fieldOf(p,'model');}).length;
-  h+=sLink(ICO_FIELDS,'نواقص البيانات',gapsFab+' ناقصهم قماش · '+gapsModel+' ناقصهم رقم موديل · '+gapsSizes+' ناقصهم مقاسات — افتح واملأ','complete');
+  h+=sLink(ICO_FIELDS,'نواقص البيانات',gapsFab+' قماش · '+gapsModel+' موديل · '+gapsSizes+' مقاسات','complete');
   h+='</div>';
   if(hl.length){const b=histBest();h+='<div class="card pad" style="margin-bottom:10px"><div class="mini" style="line-height:1.8">آخر نتيجة: <b style="color:var(--text)">'+hl[0].right+'/'+hl[0].total+'</b>'+(b?' · أحسن نتيجة: <b style="color:var(--text)">'+b.right+'/'+b.total+'</b>':'')+'</div></div>';}
   h+='<div class="card pad"><div class="pv-lab">البيانات المتاحة</div><div class="mini" style="line-height:1.9">'+
