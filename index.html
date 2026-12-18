@@ -5715,6 +5715,7 @@ function viewAsk(){
     (voice?'<button class="sc micbtn" data-a="askvoice" aria-label="اتكلم"><span style="font-size:16px">🎤</span></button>':'')+
     '<span class="ic">🔍</span></div></div>';
   h+='<div class="wrap">';
+  if(voice) h+='<div class="mini" style="padding:2px 2px 8px;line-height:1.7">المايك بيبعت الصوت لخدمة الكلام بتاعة المتصفح عشان يتفهم. إحنا مش بنسجله ولا بنخزنه.</div>';
   if(q&&parsed.chips.length){
     h+='<div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 0">'+parsed.chips.map(function(c){return '<span class="schip">'+esc(c)+'</span>';}).join('')+'</div>';
   }
