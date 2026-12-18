@@ -142,9 +142,43 @@ function wrongAdd(q){
 }
 function wrongClear(){wrongSave([]);}
 
+/* ---------- سجل الاختبارات والسلسلة ---------- */
+const HIST_KEY='scrubs-study-hist';
+function histList(){
+  try{const a=JSON.parse(localStorage.getItem(HIST_KEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+}
+function histAdd(right,total){
+  const list=histList();
+  list.unshift({at:new Date().toISOString(),right:right,total:total});
+  try{localStorage.setItem(HIST_KEY,JSON.stringify(list.slice(0,40)));}catch(e){}
+}
+function dayKey(iso){const d=new Date(iso);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+function todayKey(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+function histStreak(){
+  const days={};
+  histList().forEach(function(x){days[dayKey(x.at)]=1;});
+  const d=new Date();
+  let n=0;
+  for(let i=0;i<400;i++){
+    const k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+    if(days[k]){n++;}
+    else if(i>0){break;}
+    else{ /* النهاردة لسه مفيش اختبار: نعدّ من إمبارح */ }
+    d.setDate(d.getDate()-1);
+  }
+  return n;
+}
+function histBest(){
+  const l=histList();
+  if(!l.length) return null;
+  let best=l[0];
+  l.forEach(function(x){ if(x.total&&(x.right/x.total)>(best.right/best.total)) best=x; });
+  return best;
+}
+
 /* ---------- الكويز ---------- */
 function QZ(){
-  if(!S.quiz) S.quiz={on:false,brand:'',fields:{brand:1,price:1,sizes:1,fabric:1,colours:1,diff:1},qs:[],i:0,ans:null,score:[],drill:false};
+  if(!S.quiz) S.quiz={on:false,brand:'',fields:{brand:1,price:1,sizes:1,fabric:1,colours:1,diff:1},len:10,qs:[],i:0,ans:null,score:[],drill:false};
   return S.quiz;
 }
 function makeQ(p,field){
@@ -248,7 +282,8 @@ function buildQuiz(fromWrong){
   const fields=Object.keys(Q.fields).filter(function(k){return Q.fields[k];});
   if(!fields.length) return [];
   const pool=shuffle(studyLive().filter(function(p){return !Q.brand||pbr(p)===Q.brand;}));
-  const per=Math.max(2,Math.ceil(10/fields.length));
+  const want=Q.len||10;
+  const per=Math.max(2,Math.ceil(want/fields.length));
   const qs=[];
   fields.forEach(function(f){
     let made=0;
@@ -257,7 +292,7 @@ function buildQuiz(fromWrong){
       if(q){qs.push(q);made++;}
     }
   });
-  return shuffle(qs).slice(0,10);
+  return shuffle(qs).slice(0,want);
 }
 function quizAvail(brand){
   const has={
@@ -272,6 +307,26 @@ function quizAvail(brand){
   const out={};
   Object.keys(has).forEach(function(k){out[k]=ps.filter(has[k]).length;});
   return out;
+}
+function histCard(){
+  const l=histList();
+  if(!l.length) return '<div class="card pad"><div class="mini" style="line-height:1.8">لسه مفيش اختبارات محفوظة. أول ما تخلص اختبار، نتيجتك بتتحفظ هنا وبتشوف تقدمك يوم بيوم.</div></div>';
+  const last=l.slice(0,5).reverse();
+  const best=histBest();
+  const st=histStreak();
+  let h='<div class="card pad"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="pv-lab" style="margin:0">آخر '+last.length+' اختبار</div>'+
+    '<div class="mini">'+(st>1?('سلسلة '+st+' يوم'):'لسه مفيش سلسلة')+'</div></div>';
+  h+='<div style="display:flex;gap:8px;align-items:flex-end;height:64px;margin:12px 0 6px">';
+  last.forEach(function(x){
+    const pct=x.total?Math.round(100*x.right/x.total):0;
+    const hgt=Math.max(8,Math.round(pct*0.56));
+    h+='<div style="flex:1;text-align:center"><div style="height:'+hgt+'px;background:var(--accent);border-radius:6px 6px 0 0;opacity:'+(0.35+0.65*pct/100)+'"></div>'+
+      '<div class="mini" style="font-size:10px;margin-top:3px">'+x.right+'/'+x.total+'</div></div>';
+  });
+  h+='</div>';
+  h+='<div class="mini" style="line-height:1.7">'+(best?('أحسن نتيجة: <b style="color:var(--text)">'+best.right+'/'+best.total+'</b>'):'')+
+    (st>1?(' · '+st+' يوم ورا بعض'):'')+' · إجمالي '+l.length+' اختبار</div></div>';
+  return h;
 }
 function quizSetup(){
   const Q=QZ();
@@ -290,7 +345,11 @@ function quizSetup(){
       return '<button class="chip '+((Q.fields[k]&&!off)?'on':'')+'" data-a="qfield" data-v="'+k+'"'+(off?' disabled style="opacity:.45"':'')+'>'+o[1]+' ('+n+')</button>';
     }).join('')+
     '</div><div class="hint">الرقم جنب كل خانة هو عدد الأصناف اللي فيها بيانات كفاية للسؤال. الخانة اللي ملهاش رقم كفاية مقفولة، مش هنسألك في حاجة مش متسجلة.</div></div>';
-  h+='<div class="card pad"><div class="mini" style="line-height:1.7">الاختبار بيجيب 10 أسئلة من الأصناف اللي انت مختارها. كل سؤال بيتحسب، وفي الآخر بتشوف نتيجتك والأخطاء بإجاباتها الصح.</div></div>';
+  h+='<div class="card pad"><div class="pv-lab">تحب كام سؤال؟</div><div class="chips">'+
+    [[5,'5 أسئلة · على السريع'],[10,'10 أسئلة · أطول شوية']].map(function(o){
+      return '<button class="chip '+((Q.len||10)===o[0]?'on':'')+'" data-a="qlen" data-v="'+o[0]+'">'+o[1]+'</button>';
+    }).join('')+'</div><div class="hint">كل سؤال بيتحسب، وفي الآخر بتشوف نتيجتك والأخطاء بإجاباتها الصح.</div></div>';
+  h+=histCard();
   h+='<button class="btn wide" data-a="qstart"'+(onFields.length?'':' disabled style="opacity:.5"')+'>ابدأ الاختبار</button>';
   const w=wrongList().length;
   if(w) h+='<div style="height:10px"></div><button class="btn ghost wide" data-a="qdrill">اختبرني في اللي غلطت فيه ('+w+')</button>';
@@ -558,8 +617,11 @@ function viewAsk(){
   const q=A.q||'';
   const parsed=parseAsk(q);
   const res=q?filtered(q):[];
-  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>اسأل بالعامية</h1><div class="sub">'+(q?(res.length+' نتيجة'):'اكتب اللي العميل بيقوله')+'</div></div></div>'+
-    '<div class="search"><input id="askq" placeholder="حاجة خفيفة للصيف تحت ٩٠٠" value="'+esc(q)+'">'+(q?'<button class="sx" data-a="askclear" aria-label="مسح">✕</button>':'')+'<span class="ic">🔍</span></div></div>';
+  const voice=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  let h='<div class="bar"><div class="top">'+backTo('study')+'<div style="flex:1"><h1>اسأل بالعامية</h1><div class="sub">'+(q?(res.length+' نتيجة'):'اكتب أو اتكلم بكلام العميل')+'</div></div></div>'+
+    '<div class="search"><input id="askq" placeholder="حاجة خفيفة للصيف تحت ٩٠٠" value="'+esc(q)+'" autofocus>'+(q?'<button class="sx" data-a="askclear" aria-label="مسح">✕</button>':'')+
+    (voice?'<button class="sc micbtn" data-a="askvoice" aria-label="اتكلم"><span style="font-size:16px">🎤</span></button>':'')+
+    '<span class="ic">🔍</span></div></div>';
   h+='<div class="wrap">';
   if(q&&parsed.chips.length){
     h+='<div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 0">'+parsed.chips.map(function(c){return '<span class="schip">'+esc(c)+'</span>';}).join('')+'</div>';
@@ -680,12 +742,18 @@ function viewStudy(){
   h+=sLink(ICO_PIC,'بطاقات المذاكرة','صورة الصنف وكل بياناته، وتقدر تخفيها وتختبر نفسك','cards');
   h+=sLink(ICO_CARD,'اسأل بالعامية','«حاجة خفيفة للصيف تحت ٩٠٠»','ask');
   if(w) h+=sLink(ICO_REFRESH,'اللي غلطت فيه',w+' سؤال محفوظ من الاختبار','wrong');
+  const hl=histList();
+  const gapsSizes=live.filter(function(p){return sizesOf(p).length<2;}).length;
+  const gapsFab=live.filter(function(p){return !fieldOf(p,'fabric');}).length;
+  const gapsModel=live.filter(function(p){return !fieldOf(p,'model');}).length;
+  h+=sLink(ICO_FIELDS,'نواقص البيانات',gapsFab+' ناقصهم قماش · '+gapsModel+' ناقصهم رقم موديل · '+gapsSizes+' ناقصهم مقاسات — افتح واملأ','complete');
   h+='</div>';
+  if(hl.length){const b=histBest();h+='<div class="card pad" style="margin-bottom:10px"><div class="mini" style="line-height:1.8">آخر نتيجة: <b style="color:var(--text)">'+hl[0].right+'/'+hl[0].total+'</b>'+(b?' · أحسن نتيجة: <b style="color:var(--text)">'+b.right+'/'+b.total+'</b>':'')+'</div></div>';}
   h+='<div class="card pad"><div class="pv-lab">البيانات المتاحة</div><div class="mini" style="line-height:1.9">'+
     'الماركة والسعر والجنس: مسجلين في كل الأصناف ('+live.length+').<br>'+
     'المقاسات: '+covSizes+' صنف.<br>'+
     'الألوان: '+covCol+' صنف.<br>'+
-    'القماش: '+covFab+' صنف بس، فأسئلة القماش أقل من الباقي.<br>'+
+    'القماش: '+covFab+' صنف، و'+(live.length-covFab)+' ناقصهم قماش.<br>'+
     'رقم الموديل: مسجل في صنفين، فمش بنسأل فيه.'+
     '</div></div>';
   h+='</div>';

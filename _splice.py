@@ -108,7 +108,18 @@ sub1("  else if(a==='signout'){",
   else if(a==='qstart'){const Q=QZ();Q.drill=false;Q.qs=buildQuiz(false);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;if(!Q.qs.length){Q.on=false;toast('مفيش أسئلة كفاية بالبيانات المتاحة');}render();}
   else if(a==='qdrill'){const Q=QZ();Q.drill=true;Q.qs=buildQuiz(true);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;if(!Q.qs.length){Q.on=false;toast('مفيش أسئلة محفوظة');}else{location.hash='#/quiz';}render();}
   else if(a==='qans'){const Q=QZ();if(Q.ans!==null) return;const i=+t.dataset.v;const q=Q.qs[Q.i];Q.ans=i;Q.score[Q.i]=(i===q.ans);if(i!==q.ans) wrongAdd(q);render();setTimeout(function(){const b=document.querySelector('[data-a="qnext"]');if(b)b.scrollIntoView({block:'center'});},40);}
-  else if(a==='qnext'){const Q=QZ();Q.i=Q.i+1;Q.ans=null;render();}
+  else if(a==='qlen'){QZ().len=+t.dataset.v||10;render();}
+  else if(a==='qnext'){const Q=QZ();Q.i=Q.i+1;Q.ans=null;if(Q.i>=Q.qs.length){histAdd(Q.score.filter(Boolean).length,Q.qs.length);}render();}
+  else if(a==='askvoice'){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){toast('المتصفح ده مش بيدعم الكلام. اكتب عادي.');return;}
+    try{
+      const r=new SR(); r.lang='ar-EG'; r.interimResults=false; r.maxAlternatives=1;
+      r.onresult=function(ev){ try{const txt=(ev.results[0][0].transcript||'').trim(); if(txt){ASK().q=txt;render();}}catch(e){} };
+      r.onerror=function(){ toast('مش سامعك. جرّب تاني أو اكتب.'); };
+      r.start(); toast('اتكلم…');
+    }catch(e){ toast('الميكروفون مش شغال هنا. اكتب عادي.'); }
+  }
   else if(a==='qskip'){const Q=QZ();Q.i=Q.i+1;Q.ans=null;render();}
   else if(a==='qagain'){const Q=QZ();Q.qs=buildQuiz(!!Q.drill);Q.i=0;Q.ans=null;Q.score=[];Q.on=true;render();}
   else if(a==='qsetup'){const Q=QZ();Q.on=false;Q.qs=[];Q.i=0;Q.ans=null;Q.score=[];render();}
@@ -140,6 +151,29 @@ sub1("""  if(el.id==='q'){""",
   }
   if(el.id==='cmpq'){CMP().q=el.value;render();const n=document.getElementById('cmpq');if(n){n.focus();try{n.setSelectionRange(el.value.length,el.value.length);}catch(e){}}return;}
   if(el.id==='q'){""",'input')
+
+
+# 11) البيانات الناقصة: فلتر بالخانة الناقصة (على نفس الشاشة، مش شاشة جديدة)
+sub1("""  const flt=S.comp.filter;
+  const shown=rows.filter(function(p){const s=compScore(p);return flt==='all'||(flt==='miss'&&s<COMP_FIELDS.length)||(flt==='done'&&s===COMP_FIELDS.length);});""",
+"""  const flt=S.comp.filter;
+  const fld=S.comp.field||'';
+  const shown0=rows.filter(function(p){const s=compScore(p);return flt==='all'||(flt==='miss'&&s<COMP_FIELDS.length)||(flt==='done'&&s===COMP_FIELDS.length);});
+  const shown=fld?shown0.filter(function(p){return !String(val(p,fld)||'').trim();}):shown0;
+  const fieldGaps=COMP_FIELDS.map(function(f){return {k:f.k,l:f.l,n:live.filter(function(p){return !String(val(p,f.k)||'').trim();}).length};}).filter(function(x){return x.n>0;});""",'complete filter')
+
+sub1("""  h+='<div class="chips">'+
+     [['all','الكل'],['miss','ناقص'],['done','كامل']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="compfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
+     '</div>';""",
+"""  h+='<div class="chips">'+
+     [['all','الكل'],['miss','ناقص'],['done','كامل']].map(function(o){return '<button class="chip '+(flt===o[0]?'on':'')+'" data-a="compfilter" data-v="'+o[0]+'">'+o[1]+'</button>';}).join('')+
+     '</div>';
+  if(fieldGaps.length){
+    h+='<div class="chips" style="padding-top:0"><span class="mini" style="align-self:center;margin-inline-end:2px">ناقص:</span>'+
+      fieldGaps.map(function(g){return '<button class="chip '+(fld===g.k?'on':'')+'" data-a="compfield" data-v="'+g.k+'">'+esc(g.l)+' ('+g.n+')</button>';}).join('')+
+      (fld?'<button class="chip" data-a="compfield" data-v="'+fld+'">✕ امسح</button>':'')+
+      '</div>';
+  }""",'complete chips')
 
 io.open(p,'w',encoding='utf-8').write(s)
 print('bytes',orig,'->',len(s))
