@@ -1,0 +1,13 @@
+/* ---------- الخامات ---------- */
+.fablist{display:flex;flex-direction:column;gap:10px}
+.fabcard{display:block;width:100%;text-align:start;font-family:inherit;color:var(--text);cursor:pointer;-webkit-appearance:none;appearance:none;padding:14px;margin:0}
+.fabcard:active{opacity:.85}
+.fabtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.fabname{font-size:15px;font-weight:700;line-height:1.4}
+.fabdet{font-size:13px;color:var(--muted);line-height:1.65;margin-top:6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.fabdet.full{display:block;-webkit-line-clamp:unset;font-size:14px;color:var(--text);line-height:1.75;margin-top:10px}
+.fabdet.fempty{display:block}
+.fabdet.fempty,.fabdet .fempty{color:var(--muted);opacity:.75}
+.fabuses{display:flex;flex-wrap:wrap;gap:6px}
+.fabuse{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.fabuse:active{opacity:.85}
