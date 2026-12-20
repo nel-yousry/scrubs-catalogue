@@ -150,6 +150,42 @@ a{color:#0f6d68}
 .csw{position:relative;flex:0 0 auto;width:46px;height:46px;border-radius:12px;overflow:hidden;border:1px solid var(--line);display:block;cursor:pointer}
 .csw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
 .csw i{position:absolute;inset:0;display:block;pointer-events:none}
+button.csw{-webkit-appearance:none;appearance:none;padding:0;background:transparent;font:inherit;-webkit-tap-highlight-color:transparent}
+button.csw:active{transform:scale(.97)}
+/* ---------- منتقي اللون: شيت من تحت (شريط تدرّج + مربع تشبّع) ---------- */
+.cpickback{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:70}
+.cpicksheet{position:fixed;inset-inline:0;bottom:0;z-index:71;background:var(--surface);border-top:1px solid var(--line);
+  border-radius:20px 20px 0 0;padding:8px 16px calc(14px + env(safe-area-inset-bottom));
+  box-shadow:0 -18px 50px rgba(0,0,0,.45);max-width:520px;margin:0 auto}
+.cpickgrab{width:38px;height:4px;border-radius:99px;background:var(--line);margin:0 auto 11px}
+.cpickhead{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.cpicktitle{flex:1;min-width:0;font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpickx{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--surface2);color:var(--muted);
+  font:inherit;font-size:12px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cpickhue{position:relative;height:15px;border-radius:99px;direction:ltr;margin-bottom:13px;cursor:pointer;touch-action:none;
+  border:1px solid var(--sw-line);
+  background:linear-gradient(to right,#ff0000 0%,#ffff00 17%,#00ff00 33%,#00ffff 50%,#0000ff 67%,#ff00ff 83%,#ff0000 100%)}
+.cpicksv{position:relative;height:132px;border-radius:14px;overflow:hidden;direction:ltr;margin-bottom:13px;
+  cursor:crosshair;touch-action:none;border:1px solid var(--sw-line)}
+.cpickhd{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid #fff;
+  box-shadow:0 2px 8px rgba(0,0,0,.55);pointer-events:none;box-sizing:border-box}
+.cpicksv .cpickhd{width:18px;height:18px}
+.cpickrow{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.cpickprev{width:44px;height:44px;border-radius:12px;border:1px solid var(--sw-line);flex:0 0 auto}
+.cpickhex{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);
+  border-radius:11px;padding:9px 12px;direction:ltr}
+.cpickhex .h{color:var(--muted);font-size:13px;font-weight:700}
+.cpickhex input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;letter-spacing:.6px;padding:0;text-transform:uppercase}
+.cpickhex input:focus{outline:none}
+.cpickhex .cap{font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:.4px}
+.cpicklbl{font-size:11px;color:var(--muted);font-weight:600;margin:0 0 6px}
+.cpickrec{display:flex;gap:10px;margin:0 0 14px;direction:ltr;flex-wrap:wrap;min-height:32px;align-items:center}
+.cpickrec button{width:32px;height:32px;border-radius:50%;border:1px solid var(--sw-line);padding:0;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.cpickrec button.on{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--text)}
+.cpickbtns{display:flex;gap:9px}
+.cpickbtns .btn{flex:1}
 .cnm{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .cnm input{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 .crow2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;flex-wrap:wrap}
@@ -1415,11 +1451,204 @@ function colourUsage(v){
   });
   return hits;
 }
+/* ---------- منتقي اللون الكامل: شريط تدرّج + مربع تشبّع + كود HEX + آخر ٦ ألوان ---------- */
+const CPICK_RECENT='scrubs.recentColours';
+function cpickRecent(){
+  try{
+    const a=JSON.parse(localStorage.getItem(CPICK_RECENT)||'[]');
+    if(!Array.isArray(a)) return [];
+    return a.map(function(x){return String(x||'').trim().toLowerCase();})
+            .filter(function(x){return /^#[0-9a-f]{6}$/.test(x);}).slice(0,6);
+  }catch(e){ return []; }
+}
+function cpickRemember(hex){
+  try{
+    const h=String(hex||'').toLowerCase();
+    if(!/^#[0-9a-f]{6}$/.test(h)) return;
+    const a=cpickRecent().filter(function(x){return x!==h;});
+    a.unshift(h);
+    localStorage.setItem(CPICK_RECENT,JSON.stringify(a.slice(0,6)));
+  }catch(e){}
+}
+function cpickRgb(hex){
+  const m=/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(String(hex||'').trim());
+  if(!m) return null;
+  let t=m[1];
+  if(t.length===3) t=t[0]+t[0]+t[1]+t[1]+t[2]+t[2];
+  return [parseInt(t.slice(0,2),16),parseInt(t.slice(2,4),16),parseInt(t.slice(4,6),16)];
+}
+function cpickHex(r,g,b){
+  const f=function(x){const v=Math.max(0,Math.min(255,Math.round(x)));return (v<16?'0':'')+v.toString(16);};
+  return '#'+f(r)+f(g)+f(b);
+}
+function cpickToHsv(hex){
+  const c=cpickRgb(hex); if(!c) return null;
+  const r=c[0]/255,g=c[1]/255,b=c[2]/255;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+  let h=0;
+  if(d){ if(mx===r) h=((g-b)/d+(g<b?6:0)); else if(mx===g) h=((b-r)/d+2); else h=((r-g)/d+4); h*=60; }
+  return {h:h,s:(mx?d/mx:0)*100,v:mx*100};
+}
+function cpickFromHsv(h,s,v){
+  h=((h%360)+360)%360; s=Math.max(0,Math.min(100,s))/100; v=Math.max(0,Math.min(100,v))/100;
+  const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
+  let r=0,g=0,b=0;
+  if(h<60){r=c;g=x;} else if(h<120){r=x;g=c;} else if(h<180){g=c;b=x;}
+  else if(h<240){g=x;b=c;} else if(h<300){r=x;b=c;} else {r=c;b=x;}
+  return cpickHex((r+m)*255,(g+m)*255,(b+m)*255);
+}
+let cpickState=null, cpickPushed=false;
+function cpickClose(skipHist){
+  const d=document.getElementById('cpick');
+  if(d) d.remove();
+  cpickState=null;
+  document.body.style.overflow='';
+  if(cpickPushed){cpickPushed=false; if(!skipHist){try{history.back();}catch(e){}}}
+}
+function cpickBind(el,fn){
+  if(!el) return;
+  let on=false;
+  const at=function(ev){
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height) return;
+    fn(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height)));
+  };
+  el.addEventListener('pointerdown',function(ev){
+    on=true;
+    try{el.setPointerCapture(ev.pointerId);}catch(e){}
+    at(ev); if(ev.cancelable) ev.preventDefault();
+  },{passive:false});
+  el.addEventListener('pointermove',function(ev){
+    if(!on) return;
+    at(ev); if(ev.cancelable) ev.preventDefault();
+  },{passive:false});
+  const end=function(ev){ if(!on) return; on=false; try{el.releasePointerCapture(ev.pointerId);}catch(e){} };
+  el.addEventListener('pointerup',end);
+  el.addEventListener('pointercancel',end);
+}
+function cpickPaint(){
+  const d=document.getElementById('cpick'); if(!d||!cpickState) return;
+  const st=cpickState;
+  const hdHue=d.querySelector('[data-cpickbar="hue"] .cpickhd');
+  if(hdHue){
+    hdHue.style.left='calc(11px + (100% - 22px) * '+(st.h/360)+')';
+    hdHue.style.background=st.hex;
+  }
+  const sv=d.querySelector('[data-cpickbar="sv"]');
+  if(sv){
+    sv.style.background='linear-gradient(to top,#000000,rgba(0,0,0,0)),linear-gradient(to right,#ffffff,hsl('+Math.round(st.h)+',100%,50%))';
+    const hd=sv.querySelector('.cpickhd');
+    if(hd){
+      hd.style.left='calc(9px + (100% - 18px) * '+(st.s/100)+')';
+      hd.style.top='calc(9px + (100% - 18px) * '+(1-st.v/100)+')';
+    }
+  }
+  const pv=d.querySelector('.cpickprev'); if(pv) pv.style.background=st.hex;
+  const inp=d.querySelector('.cpickhexin');
+  if(inp&&document.activeElement!==inp) inp.value=st.hex.slice(1).toUpperCase();
+  const rec=d.querySelector('.cpickrec');
+  if(rec){
+    const list=cpickRecent();
+    rec.innerHTML=list.length? list.map(function(x){
+      return '<button type="button" data-cpickhex="'+x+'"'+(x===st.hex?' class="on"':'')+' style="background:'+x+'" aria-label="'+x+'"></button>';
+    }).join('') : '<span class="mini" style="direction:rtl;width:100%;text-align:right">لسه مفيش ألوان استخدمتها</span>';
+  }
+}
+function cpickSync(){
+  if(!cpickState) return;
+  cpickState.hex=cpickFromHsv(cpickState.h,cpickState.s,cpickState.v);
+  cpickPaint();
+}
+function cpickApply(){
+  const st=cpickState; if(!st) return;
+  const hex=String(st.hex||'').toLowerCase();
+  const key=String(st.key||'');
+  if(!/^#[0-9a-f]{6}$/.test(hex)) return;
+  cpickRemember(hex);
+  cpickClose();
+  S.pendingHex={key:key,hex:hex};
+  render();
+}
+function cpickOpen(key,hex,title){
+  const old=document.getElementById('cpick'); if(old) old.remove();
+  const start=cpickRgb(hex)?String(hex).toLowerCase():'#808080';
+  const hsv=cpickToHsv(start)||{h:0,s:0,v:50};
+  cpickState={key:String(key||''),h:hsv.h,s:hsv.s,v:hsv.v,hex:start};
+  const ttl=String(title||'اختيار اللون');
+  const d=document.createElement('div');
+  d.id='cpick';
+  d.innerHTML='<div class="cpickback"></div>'+
+    '<div class="cpicksheet" role="dialog" aria-modal="true" aria-label="'+esc(ttl)+'">'+
+      '<div class="cpickgrab"></div>'+
+      '<div class="cpickhead"><div class="cpicktitle">'+esc(ttl)+'</div>'+
+        '<button type="button" class="cpickx" data-cpick="cancel" aria-label="إغلاق">✕</button></div>'+
+      '<div class="cpickhue" data-cpickbar="hue"><span class="cpickhd"></span></div>'+
+      '<div class="cpicksv" data-cpickbar="sv"><span class="cpickhd"></span></div>'+
+      '<div class="cpickrow"><div class="cpickprev"></div>'+
+        '<div class="cpickhex"><span class="h">#</span>'+
+          '<input class="cpickhexin" dir="ltr" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" aria-label="كود اللون">'+
+          '<span class="cap">HEX</span></div></div>'+
+      '<div class="cpicklbl">ألوان استخدمتها قريباً</div>'+
+      '<div class="cpickrec"></div>'+
+      '<div class="cpickbtns"><button type="button" class="btn" data-cpick="ok">تعيين</button>'+
+        '<button type="button" class="btn ghost" data-cpick="cancel">إلغاء</button></div>'+
+    '</div>';
+  document.body.appendChild(d);
+  cpickBind(d.querySelector('[data-cpickbar="hue"]'),function(x){
+    if(!cpickState) return;
+    cpickState.h=Math.max(0,Math.min(359.9,x*360));
+    cpickSync();
+  });
+  cpickBind(d.querySelector('[data-cpickbar="sv"]'),function(x,y){
+    if(!cpickState) return;
+    cpickState.s=Math.max(0,Math.min(100,x*100));
+    cpickState.v=Math.max(0,Math.min(100,(1-y)*100));
+    cpickSync();
+  });
+  const inp=d.querySelector('.cpickhexin');
+  inp.addEventListener('input',function(){
+    if(!cpickState) return;
+    const raw=String(inp.value||'').replace(/[^0-9a-fA-F]/g,'').slice(0,6);
+    if(raw!==inp.value) inp.value=raw;
+    let use=raw;
+    if(use.length===3) use=use[0]+use[0]+use[1]+use[1]+use[2]+use[2];
+    if(use.length!==6) return;
+    const hsv2=cpickToHsv('#'+use); if(!hsv2) return;
+    cpickState.h=hsv2.h; cpickState.s=hsv2.s; cpickState.v=hsv2.v;
+    cpickState.hex='#'+use.toLowerCase();
+    cpickPaint();
+  });
+  inp.addEventListener('blur',function(){
+    if(cpickState) inp.value=cpickState.hex.slice(1).toUpperCase();
+  });
+  d.addEventListener('click',function(ev){
+    const b=ev.target.closest?ev.target.closest('[data-cpick]'):null;
+    if(b){ if(b.dataset.cpick==='ok') cpickApply(); else cpickClose(); return; }
+    const r=ev.target.closest?ev.target.closest('[data-cpickhex]'):null;
+    if(r){
+      const hv=cpickToHsv(r.dataset.cpickhex);
+      if(hv&&cpickState){ cpickState.h=hv.h; cpickState.s=hv.s; cpickState.v=hv.v; cpickState.hex=String(r.dataset.cpickhex).toLowerCase(); cpickPaint(); }
+      return;
+    }
+    if(ev.target.classList&&ev.target.classList.contains('cpickback')) cpickClose();
+  });
+  document.body.style.overflow='hidden';
+  if(!cpickPushed){try{history.pushState({cpick:1},'');cpickPushed=true;}catch(e){}}
+  cpickPaint();
+}
+function newColourSwatch(){
+  const hex=(S.pendingHex&&S.pendingHex.key==='__new')?S.pendingHex.hex:'#808080';
+  return '<button type="button" class="csw" data-a="pickcolour" data-new="1" title="غيّر الدرجة" aria-label="درجة اللون"><i style="background:'+esc(hex)+'"></i></button>'+
+    '<input id="newcolourhex" type="hidden" value="'+esc(hex)+'">';
+}
 function colourRow(c){
-  const used=colourUsage(c.v).length, hx=c.hex||'#808080';
+  const used=colourUsage(c.v).length;
+  const pend=(S.pendingHex&&norm(S.pendingHex.key)===norm(c.v))?S.pendingHex.hex:'';
+  const hx=pend||c.hex||'#808080';
   return '<div class="ccard'+(c.hidden?' off':'')+'">'+
     '<div class="crow1">'+
-      '<label class="csw" title="غيّر الدرجة"><input type="color" data-chex="1" value="'+esc(hx)+'"><i style="background:'+esc(hx)+'"></i></label>'+
+      '<button type="button" class="csw" data-a="pickcolour" data-v="'+esc(c.v)+'" title="غيّر الدرجة" aria-label="غيّر الدرجة"><i style="background:'+esc(hx)+'"></i></button>'+
+      '<input type="hidden" data-chex value="'+esc(hx)+'">'+
       '<div class="cnm">'+
         '<input data-car="1" dir="auto" value="'+esc(c.name)+'" placeholder="الاسم بالعربي" aria-label="الاسم بالعربي">'+
         '<input data-cen="1" dir="ltr" value="'+esc(c.en)+'" placeholder="English name" aria-label="English name">'+
@@ -2481,7 +2710,7 @@ function viewSetCatalogue(){
   b+='<div class="subhead">الألوان</div>';
   b+='<div class="card pad" style="margin-bottom:10px">'+
     '<div style="font-weight:700;font-size:13.5px;margin-bottom:8px">ضيف لون جديد</div>'+
-    '<div class="cnew"><input id="newcolourhex" type="color" value="#808080" aria-label="درجة اللون">'+
+    '<div class="cnew">'+newColourSwatch()+
       '<div class="cn"><input id="newcolour" dir="auto" placeholder="الاسم بالعربي" aria-label="الاسم بالعربي">'+
       '<input id="newcolour_en" dir="ltr" placeholder="English name" aria-label="English name"></div></div>'+
     '<button class="btn wide" data-a="colouradd">ضيف اللون للقايمة</button></div>';
@@ -2814,6 +3043,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape') closeViewer();});
 window.addEventListener('popstate',()=>{
   if(vwrPushed){closeViewer(true);return;}
   if(cpkPushed){cpkClose(true);return;}
+  if(cpickPushed){cpickClose(true);return;}
 });
 
 document.addEventListener('click',async ev=>{
@@ -3177,6 +3407,19 @@ document.addEventListener('click',async ev=>{
       render();
     }catch(e){ toast('مش قادر أحفظ بيانات الحساب: '+(e.code||e.message||'مش معروف'),9000); }
   }
+  else if(a==='pickcolour'){
+    const card=t.closest?t.closest('.ccard'):null;
+    const hi=card?card.querySelector('input[data-chex]'):null;
+    const arIn=card?card.querySelector('input[data-car]'):null;
+    if(t.dataset.new){
+      const nhi=document.getElementById('newcolourhex');
+      cpickOpen('__new',(nhi&&nhi.value)||'#808080','لون جديد');
+    }else{
+      const v=t.dataset.v||'';
+      const nm=((arIn&&String(arIn.value||'').trim())||v||'جديد');
+      cpickOpen(v,(hi&&hi.value)||'#808080','لون «'+nm+'»');
+    }
+  }
   else if(a==='coloursave'){
     const card=(t.closest?t.closest('.ccard'):null);
     const oldV=t.dataset.v||'';
@@ -3194,6 +3437,7 @@ document.addEventListener('click',async ev=>{
         items.push({v:en, ar:ar, hex:hex});
         await saveColours(items);
         S.colourFix=hits.length?{kind:'rename',from:oldV,to:en,ids:hits.map(function(h){return h.id;}),names:hits.map(function(h){return h.name;})}:null;
+        if(S.pendingHex&&norm(S.pendingHex.key)===norm(oldV)) S.pendingHex=null;
         toast(hits.length?('الاسم اتغيّر، وفيه '+hits.length+' صنف محتاج تحديث'):'اتحفظ السطر',7000);
         render();
       }catch(e){ toast('مش قادر أحفظ: '+((e&&e.code)||'مش معروف'),9000); }
@@ -3202,7 +3446,9 @@ document.addEventListener('click',async ev=>{
     try{
       const items=(S.colours||[]).filter(function(c){return norm(c.v)!==norm(oldV);});
       items.push({v:oldV, ar:ar, hex:hex});
-      await saveColours(items); toast('اتحفظ السطر'); render();
+      await saveColours(items);
+      if(S.pendingHex&&norm(S.pendingHex.key)===norm(oldV)) S.pendingHex=null;
+      toast('اتحفظ السطر'); render();
     }catch(e){ toast('مش قادر أحفظ: '+((e&&e.code)||'مش معروف'),9000); }
   }
   else if(a==='colourdel'){
@@ -3261,7 +3507,9 @@ document.addEventListener('click',async ev=>{
     try{
       const items=(S.colours||[]).slice();
       items.push({v:en, ar:ar, hex:(hi&&hi.value)||'#808080'});
-      await saveColours(items); toast('اتضاف «'+ar+'»'); render();
+      await saveColours(items);
+      if(S.pendingHex&&S.pendingHex.key==='__new') S.pendingHex=null;
+      toast('اتضاف «'+ar+'»'); render();
     }catch(e){ toast('مش قادر أضيف اللون: '+((e&&e.code)||'مش معروف'),9000); }
   }
   else if(a==='colourtoggle'){S.filter.colourClosed=false;S.filter.colourOpen=!S.filter.colourOpen;render();}
